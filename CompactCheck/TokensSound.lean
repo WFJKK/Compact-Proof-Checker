@@ -225,6 +225,9 @@ theorem tVarOp_sim {g : Graph} {w : Weights ℚ} {ctx : TCtx} {x : Input} (hf : 
     | zerosLike a =>
       obtain ⟨u, rfl, -⟩ := forall₂_one hargs
       simp at h
+    | relu a =>
+      obtain ⟨u, rfl, -⟩ := forall₂_one hargs
+      simp at h
   · simp [hal] at h
 
 /-! ## Sums and products with constants -/

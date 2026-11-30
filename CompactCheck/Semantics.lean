@@ -4,10 +4,11 @@ import CompactCheck.Eval
 # What every operation computes
 
 The semantics of all operations of `Network.lean`, over any number type
-with `0`, `1`, `+`, `*`, negation, an exponential and a division. With
-`α = ℝ` and `Real.exp` this is the spec (`Spec.lean`). The operations of
-linear networks are those of `Eval.lean`; this file adds those of attention
-networks (`core/check/general.py`), as PyTorch computes them but exactly.
+with `0`, `1`, `+`, `*`, negation, an exponential, a division and a maximum
+(for `relu`). With `α = ℝ` and `Real.exp` this is the spec (`Spec.lean`).
+The operations of linear networks are those of `Eval.lean`; this file adds
+those of attention networks and of recurrent networks with ReLU
+(`core/check/general.py`), as PyTorch computes them but exactly.
 
 A tensor is written as a function of its multi-index (`Tensor.ofFn`) and
 read by multi-index (`Tensor.entry`), so each definition is the formula in its
@@ -76,7 +77,7 @@ def broadcastIndex (s i : List Nat) : List Nat :=
 
 section ops
 
-variable {α : Type} [Zero α] [One α] [Add α] [Mul α] [Neg α] [ExpDiv α]
+variable {α : Type} [Zero α] [One α] [Add α] [Mul α] [Neg α] [ExpDiv α] [Max α]
 
 /-- `f` entry by entry, with broadcasting:
     `out[i] = f a[broadcastIndex a i] b[broadcastIndex b i]`. -/
@@ -308,6 +309,7 @@ def semOp (g : Graph) (w : Weights α) (x : Input) (vals : Array (Tensor α)) :
   | .exp a => vals[a]?.map (Tensor.map ExpDiv.exp)
   | .softmax a d => vals[a]?.bind (softmaxOp · d)
   | .zerosLike a => vals[a]?.map fun t => ⟨t.shape, Array.replicate (shapeSize t.shape) 0⟩
+  | .relu a => vals[a]?.map (Tensor.map fun v => max v 0)
   | op => evalOp g w x vals op
 
 /-- Run the operations in order, appending each result. -/

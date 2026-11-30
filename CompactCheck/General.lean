@@ -6,11 +6,12 @@ import CompactCheck.Check
 # The checker on attention networks
 
 A network that is not built only from linear maps, sums and additions (an
-attention network, the xorformer) is checked as `core/check/general.py`
-checks it: every value is a tensor of intervals, and every operation is
-computed on intervals. Sums, differences and products are exact; `exp` and
-`softmax` are enclosed by the bounds of `Exp.lean`. So the true value of
-every operation lies in its interval (`GeneralSound.lean`).
+attention network, the xorformer, a recurrent network with ReLU) is checked
+as `core/check/general.py` checks it: every value is a tensor of intervals,
+and every operation is computed on intervals. Sums, differences, products
+and `relu` are exact; `exp` and `softmax` are enclosed by the bounds of
+`Exp.lean`. So the true value of every operation lies in its interval
+(`GeneralSound.lean`).
 
 * A `single` leaf runs the network on its one input, exactly one-hot, and
   certifies the input if the lower bound of the label's logit is above the
@@ -161,6 +162,12 @@ def dbinary (f : BinOp) (a b : DT) : Option DT :=
 def dneg (a : DT) : DT :=
   let lo := a.hi.map (- ·)
   ⟨a.shape, lo, if a.exact then lo else a.lo.map (- ·), a.e, a.exact⟩
+
+/-- `max x 0` (ReLU): it never decreases, so each end of an interval is the end's ReLU, and an exact
+    tensor stays exact. -/
+def drelu (a : DT) : DT :=
+  let lo := a.lo.map (max · 0)
+  ⟨a.shape, lo, if a.exact then lo else a.hi.map (max · 0), a.e, a.exact⟩
 
 /-- The lower ends of a matrix product: entry `j` sums the products of row
     `pa` of `a` (positions `pa + t`) and column `pb` of `b` (positions
@@ -342,6 +349,7 @@ def gevalOp (g : Graph) (w : DWeights) (input : GVal) (vals : Array GVal) : Op �
     | some x, some y => (dbinary f x y).map .dt
     | _, _ => none
   | .neg a => (vals[a]?.bind GVal.tensor).map fun x => .dt (dneg x)
+  | .relu a => (vals[a]?.bind GVal.tensor).map fun x => .dt (drelu x)
   | .matmul a b =>
     match vals[a]?, vals[b]?.bind GVal.tensor with
     | some (.box bx), some y => (lookupMatmul g.values bx y).map .dt

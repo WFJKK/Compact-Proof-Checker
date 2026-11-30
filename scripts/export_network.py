@@ -45,6 +45,14 @@ import numpy as np
 
 FORMAT = "compactcheck-network-v1"
 
+def second_argmax(tokens: np.ndarray) -> np.ndarray:
+    """secondArgmaxLabel: the position of the second-largest token, ties broken by position (the earlier
+    position first); 0 with fewer than two positions."""
+    if tokens.shape[1] < 2:
+        return np.zeros(len(tokens), dtype=np.int64)
+    return np.argsort(-tokens, axis=1, kind="stable")[:, 1]
+
+
 # The tasks Lean knows (CompactCheck/Task.lean), as numpy functions of a
 # (batch, positions) array of tokens.
 LEAN_TASKS = {
@@ -52,6 +60,7 @@ LEAN_TASKS = {
     "min": lambda tokens: tokens.min(axis=1),
     # majorityLabel: 1 if the tokens add up to at least positions // 2 + 1
     "majority": lambda tokens: (tokens.sum(axis=1) >= tokens.shape[1] // 2 + 1).astype(np.int64),
+    "second_argmax": second_argmax,
 }
 
 
@@ -63,13 +72,24 @@ def all_inputs(space: list[int]) -> np.ndarray:
     return np.array(list(itertools.product(*[range(v) for v in space])), dtype=np.int64)
 
 
+def input_chunks(space: list[int]):
+    """Every input of the space, in order, a block at a time: one block for each token at the first
+    position (a space of a billion inputs is never held at once)."""
+    rest = all_inputs(space[1:])
+    for t in range(space[0]):
+        yield np.concatenate([np.full((len(rest), 1), t, dtype=np.int64), rest], axis=1)
+
+
 def find_task(task_module, sizes: dict, space: list[int]) -> str:
     """The Lean task that agrees with the model folder's label on every input."""
-    tokens = all_inputs(space)
-    labels = np.asarray(task_module.label(tokens, sizes), dtype=np.int64)
-    for name, fn in LEAN_TASKS.items():
-        if np.array_equal(fn(tokens), labels):
-            return name
+    left = dict(LEAN_TASKS)
+    for tokens in input_chunks(space):
+        labels = np.asarray(task_module.label(tokens, sizes), dtype=np.int64)
+        left = {name: fn for name, fn in left.items() if np.array_equal(fn(tokens), labels)}
+        if not left:
+            break
+    if left:
+        return next(iter(left))
     raise ExportError(f"the task's labels match no task the Lean checker knows ({', '.join(LEAN_TASKS)})")
 
 
@@ -292,6 +312,8 @@ def export_general_graph(graph, values: dict, space: list[int], Exact) -> tuple[
             node = {"op": "softmax", "arg": operand(args[0]), "dim": int(resolve(_dim(args, kwargs, 1)))}
         elif k == "zeros_like":
             node = {"op": "zeros_like", "arg": operand(args[0])}
+        elif k == "relu":
+            node = {"op": "relu", "arg": operand(args[0])}
         else:
             raise ExportError(f"{n.name}: operation {k!r} is not supported by the Lean checker yet")
         node["name"] = n.name

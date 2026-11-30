@@ -84,6 +84,7 @@ def parseOp (j : Json) : Except String (Op × String) := do
     | "exp" => pure (Op.exp (← arg))
     | "softmax" => pure (Op.softmax (← arg) (← dim))
     | "zeros_like" => pure (Op.zerosLike (← arg))
+    | "relu" => pure (Op.relu (← arg))
     | other => throw s!"operation {other} is not supported by the Lean checker yet"
   return (op, name)
 

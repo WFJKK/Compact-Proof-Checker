@@ -153,12 +153,146 @@ def majorityTask (positions : Nat) : Task where
     unfold majorityLabel
     rw [foldl_perm (· + ·) (fun _ _ _ => by omega) 0 h]
 
+/-! ## The second-largest token -/
+
+namespace SecondArgmax
+
+/-- Whether the token at position `q` comes before the token at position `p` in the order of
+    `secondArgmaxTask`: it is larger, or it is equal and its position is earlier. -/
+def ranksAbove (x : Input) (q p : Nat) : Bool :=
+  decide (x.getD p 0 < x.getD q 0) || (decide (x.getD q 0 = x.getD p 0) && decide (q < p))
+
+/-- How many positions come before position `p`. -/
+def rankOf (x : Input) (p : Nat) : Nat :=
+  ((List.range x.length).filter fun q => ranksAbove x q p).length
+
+/-- Whether `ranksAbove` between positions `q` and `p` is the same for every input of the box: the
+    two ranges do not overlap, or meet only where a tie goes the same way as the rest. -/
+def pairFixed (box : Box) (q p : Nat) : Bool :=
+  let a := box.getD q ⟨0, 0⟩
+  let b := box.getD p ⟨0, 0⟩
+  if q < p then decide (b.hi ≤ a.lo) || decide (a.hi < b.lo)
+  else if p < q then decide (b.hi < a.lo) || decide (a.hi ≤ b.lo)
+  else true
+
+theorem inBox_length : ∀ (box : Box) (x : Input), inBox box x = true → x.length = box.length
+  | [], [], _ => rfl
+  | _ :: rs, _ :: ts, h => by
+    simp only [inBox, Bool.and_eq_true] at h
+    simp [inBox_length rs ts h.2]
+  | [], _ :: _, h => by simp [inBox] at h
+  | _ :: _, [], h => by simp [inBox] at h
+
+theorem inBox_getD : ∀ (box : Box) (x : Input) (i : Nat), inBox box x = true → i < box.length →
+    (box.getD i ⟨0, 0⟩).lo ≤ x.getD i 0 ∧ x.getD i 0 ≤ (box.getD i ⟨0, 0⟩).hi
+  | [], [], _, _, hi => by simp at hi
+  | r :: rs, t :: ts, i, h, hi => by
+    simp only [inBox, inRange, Bool.and_eq_true, decide_eq_true_eq] at h
+    cases i with
+    | zero => simpa using h.1
+    | succ i =>
+      simp only [List.getD_cons_succ]
+      exact inBox_getD rs ts i h.2 (by simpa using hi)
+  | [], _ :: _, _, h, _ => by simp [inBox] at h
+  | _ :: _, [], _, h, _ => by simp [inBox] at h
+
+theorem corner_getD : ∀ (box : Box) (i : Nat), (box.map Range.lo).getD i 0 = (box.getD i ⟨0, 0⟩).lo
+  | [], _ => rfl
+  | _ :: _, 0 => rfl
+  | _ :: rs, i + 1 => by simp only [List.map_cons, List.getD_cons_succ]; exact corner_getD rs i
+
+theorem find?_congr_mem {f g : Nat → Bool} : ∀ (l : List Nat), (∀ a ∈ l, f a = g a) → l.find? f = l.find? g
+  | [], _ => rfl
+  | a :: l, h => by
+    have ha := h a (by simp)
+    have hl := find?_congr_mem l fun b hb => h b (by simp [hb])
+    simp only [List.find?_cons, ha, hl]
+
+end SecondArgmax
+
+section
+
+open SecondArgmax
+
+/-- The position of the second-largest token, ties broken by position (the earlier position comes
+    first): the first position with exactly one position before it, as `task.py` computes it with
+    `np.argsort(-x, kind="stable")[1]`; `0` if there is none (fewer than two tokens). -/
+def secondArgmaxLabel (x : Input) : Nat :=
+  ((List.range x.length).find? fun p => rankOf x p == 1).getD 0
+
+/-- The label of the box's lower corner, if every two positions come in the same order for every
+    input of the box. -/
+def secondArgmaxConstant (box : Box) : Option Nat :=
+  if (List.range box.length).all fun q => (List.range box.length).all fun p => pairFixed box q p
+  then some (secondArgmaxLabel (box.map Range.lo)) else none
+
+/-- The label depends on the order of the positions alone. -/
+theorem secondArgmaxLabel_congr {x y : Input} (hlen : x.length = y.length)
+    (h : ∀ q p, q < x.length → p < x.length → ranksAbove x q p = ranksAbove y q p) :
+    secondArgmaxLabel x = secondArgmaxLabel y := by
+  have hrank : ∀ p, p < x.length → rankOf x p = rankOf y p := by
+    intro p hp
+    unfold rankOf
+    rw [← hlen, List.filter_congr fun q hq => h q p (List.mem_range.mp hq) hp]
+  unfold secondArgmaxLabel
+  rw [← hlen, find?_congr_mem _ fun p hp => by rw [hrank p (List.mem_range.mp hp)]]
+
+theorem secondArgmaxConstant_spec : ∀ box l x, secondArgmaxConstant box = some l →
+    inBox box x = true → secondArgmaxLabel x = l := by
+  intro box l x h hx
+  unfold secondArgmaxConstant at h
+  split at h
+  · rename_i hall
+    cases h
+    have hlen := inBox_length box x hx
+    apply secondArgmaxLabel_congr (by simp [hlen])
+    intro q p hq hp
+    rw [hlen] at hq hp
+    by_cases hqp : q = p
+    · subst hqp
+      simp [ranksAbove]
+    have hfix : pairFixed box q p = true := by
+      simp only [List.all_eq_true, List.mem_range] at hall
+      exact hall q hq p hp
+    have bq := inBox_getD box x q hx hq
+    have bp := inBox_getD box x p hx hp
+    simp only [ranksAbove, corner_getD]
+    unfold pairFixed at hfix
+    dsimp only at hfix
+    generalize box.getD q ⟨0, 0⟩ = a at *
+    generalize box.getD p ⟨0, 0⟩ = b at *
+    generalize x.getD q 0 = xq at *
+    generalize x.getD p 0 = xp at *
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    by_cases h1 : q < p
+    · simp only [h1, ite_true, Bool.or_eq_true, decide_eq_true_eq] at hfix
+      constructor <;> intro _ <;> omega
+    · have h2 : p < q := by omega
+      simp only [h1, h2, ite_true, ite_false, Bool.or_eq_true, decide_eq_true_eq] at hfix
+      constructor <;> intro _ <;> omega
+  · simp at h
+
+/-- The position of the second-largest of `positions` tokens, each in `0, ..., values - 1`, ties broken
+    by position (rnn-2nd-argmax3). -/
+def secondArgmaxTask (positions values : Nat) : Task where
+  name := "second_argmax"
+  space := List.replicate positions values
+  label := secondArgmaxLabel
+  constantLabel := secondArgmaxConstant
+  constantLabel_spec := secondArgmaxConstant_spec
+  labelSymmetric := false
+  labelSymmetric_spec h := nomatch h
+
+end
+
 /-- The task with this name, for this input shape. -/
 def taskByName (name : String) (positions values : Nat) : Option Task :=
   match name with
   | "max" => some (maxTask positions values)
   | "min" => some (minTask positions values)
   | "majority" => if values = 2 then some (majorityTask positions) else none
+  | "second_argmax" => some (secondArgmaxTask positions values)
   | _ => none
 
 end CompactCheck

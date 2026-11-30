@@ -12,7 +12,7 @@ one input and charges what cost-v3 charges a single leaf of a general network (`
 
 - a product with the one-hot input (a lookup): the output's size; any other matrix product: the output's
   size times the inner dimension;
-- a sum, difference, product, addition or negation, and an `exp`: the output's size;
+- a sum, difference, product, addition or negation, an `exp` and a `relu`: the output's size;
 - a sum over a dimension: the output's size times (the summed length - 1);
 - a softmax: 3 per entry;
 - indexing, transposing, unsqueezing, expanding, concatenating, stacking, parameters: nothing;
@@ -55,6 +55,7 @@ def gopCost (g : Graph) (vals : Array GVal) (out : DT) : Op → Nat
     | none => 0
   | .exp _ => shapeSize out.shape
   | .softmax _ _ => 3 * shapeSize out.shape
+  | .relu _ => shapeSize out.shape
   | _ => 0
 
 /-- Run the operations in order, as `gevalOps` does, and add up the charge of every one of them under

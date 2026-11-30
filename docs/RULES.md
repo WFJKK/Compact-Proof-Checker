@@ -61,8 +61,9 @@ files are read as the Python checker reads them (`parseNumber` in
 
 Every value is a tensor of intervals, stored as Python's interval tensors
 store them (`IT` in `core/check/interval.py`): integers with one power of
-two per tensor. Sums, differences and products are exact, so every bound
-has the value Python's has and both checkers accept the same leaves. `exp`
+two per tensor. Sums, differences, products and `relu` (each end of an
+interval to its ReLU) are exact, so every bound has the value Python's has
+and both checkers accept the same leaves. `exp`
 and `softmax` use the bounds of `Exp.lean`, as `core/check/interval.py`
 computes them: a Taylor series after halving the argument, rounded
 outwards at 2^-120, then squared back.

@@ -17,8 +17,9 @@ The first four operations are those of linear networks
 (`core/check/trace.py`): `input`, `linear`, `sum` and `add`. The others are
 those of attention networks (`core/check/general.py`): weights used
 directly, entrywise arithmetic with broadcasting, matrix products,
-indexing, reshaping, concatenation, `exp` and `softmax`. What each one
-computes is in `Eval.lean` and `Semantics.lean`.
+indexing, reshaping, concatenation, `exp` and `softmax`; and `relu`, of
+recurrent networks with ReLU (policy v16). What each one computes is in
+`Eval.lean` and `Semantics.lean`.
 
 This file uses only core Lean.
 -/
@@ -79,6 +80,8 @@ inductive Op where
   | softmax (arg : Nat) (dim : Int)
   /-- Zeros of the same shape (`torch.zeros_like`). -/
   | zerosLike (arg : Nat)
+  /-- `max x 0` entry by entry (`torch.relu`). -/
+  | relu (arg : Nat)
 deriving Repr, BEq
 
 /-- A network's graph: the input's shape, the operations in order, and

@@ -532,6 +532,11 @@ theorem gevalOp_sim {g : Graph} {w : Weights ℚ} {dw : DWeights} (hdw : dweight
     obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨t, ht, hut⟩ := tensor_sim' hr (by simp [Op.args]) hu
     exact ⟨t.map Neg.neg, by simp only [semOp, ht, Option.map_some], dneg_encl hut⟩
+  | relu a =>
+    simp only [gevalOp] at h
+    obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨t, ht, hut⟩ := tensor_sim' hr (by simp [Op.args]) hu
+    exact ⟨t.map fun v => max v 0, by simp only [semOp, ht, Option.map_some], drelu_encl hut⟩
   | matmul a b =>
     simp only [gevalOp] at h
     cases hb : vals[b]?.bind GVal.tensor with

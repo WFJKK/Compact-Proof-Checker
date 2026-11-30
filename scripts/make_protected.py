@@ -196,6 +196,8 @@ def lean_op(node: dict) -> str:
         return f"Op.softmax {node['arg']} {lean_int(node['dim'])}"
     if op == "zeros_like":
         return f"Op.zerosLike {node['arg']}"
+    if op == "relu":
+        return f"Op.relu {node['arg']}"
     raise ProtectedError(f"operation {op} is not supported by the Lean checker")
 
 
@@ -209,6 +211,8 @@ def lean_task(name: str, positions: int, values: int) -> str:
         if values != 2:
             raise ProtectedError("majority needs two token values")
         return f"majorityTask {positions}"
+    if name == "second_argmax":
+        return f"secondArgmaxTask {positions} {values}"
     raise ProtectedError(f"unknown task {name}")
 
 

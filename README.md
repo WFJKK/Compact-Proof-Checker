@@ -69,12 +69,15 @@ network built from these operations works, at any size:
 - matrix products, and entrywise addition, subtraction, multiplication and negation
 - indexing and reshaping (index, transpose, unsqueeze, expand, cat, stack)
 - `exp` and `softmax`
+- `relu` (policy v16)
 
-That covers linear models and attention-only transformers, and our xorformer. Inputs are short token
-sequences over a small vocabulary, $`X = \{0, \dots, V-1\}^k`$, and the tasks are max, min and majority.
+That covers linear models and attention-only transformers, our xorformer, and recurrent networks with ReLU
+(ARC's AlgZoo networks for the second-largest of 3 numbers, read on a grid of values). Inputs are short token
+sequences over a small vocabulary, $`X = \{0, \dots, V-1\}^k`$, and the tasks are max, min, majority and
+the second-largest (its position, ties broken by position).
 
-To cover fully realistic models we will have to add MLP blocks with ReLU or GELU, LayerNorm (which needs
-square roots and division), and tasks beyond the three built in. Each new operation needs its meaning in the
+To cover fully realistic models we will have to add GELU, LayerNorm (which needs square roots and division),
+and tasks beyond the four built in. Each new operation needs its meaning in the
 specification, support in the exporter, and rules with proofs in the checker. We will do this at a later
 point.
 

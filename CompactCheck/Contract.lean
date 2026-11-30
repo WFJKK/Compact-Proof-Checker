@@ -74,6 +74,7 @@ def Op.args : Op → List Nat
   | .exp a => [a]
   | .softmax a _ => [a]
   | .zerosLike a => [a]
+  | .relu a => [a]
 
 /-- The operations reading operation `i`, except removed ones. -/
 def readers (nodes : List Op) (removed : List Nat) (i : Nat) : List Nat :=

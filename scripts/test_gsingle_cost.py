@@ -28,7 +28,8 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 CHECKER = PROJECT / ".lake" / "build" / "bin" / "compactcheck"
 REPO = Path(os.environ.get("COMPACT_PROOF_REPO", PROJECT.parent / "auto-research-compact-proof"))
-MODELS = ["models/attn-max2", "models/attn-min2", "models/attn-max4", "models/attn-min4", "tests/attn_max2_tiny"]
+MODELS = ["models/attn-max2", "models/attn-min2", "models/attn-max4", "models/attn-min4", "tests/attn_max2_tiny",
+          "models/rnn-2nd-argmax3", "tests/rnn2nd_k16", "tests/rnn2nd_tiny"]  # networks with ReLU (policy v16)
 SAMPLE = 6  # inputs per network chosen at random, besides the first and the last
 MAX_PARAMS = 20000  # the largest networks are slow in the Python checker and add nothing
 

@@ -193,7 +193,7 @@ end eval
 
 section ops
 
-variable {α : Type} [Zero α] [One α] [Add α] [Mul α] [Neg α] [ExpDiv α]
+variable {α : Type} [Zero α] [One α] [Add α] [Mul α] [Neg α] [ExpDiv α] [Max α]
 
 /-- `broadcastOp`, as the kernel computes it best (`broadcastOp_eqK`). -/
 def broadcastOpK (f : α → α → α) (a b : Tensor α) : Option (Tensor α) :=
@@ -328,6 +328,7 @@ def semOpK (g : Graph) (w : Weights α) (x : Input) (vals : Array (Tensor α)) :
   | .exp a => vals[a]?.map (Tensor.mapK ExpDiv.exp)
   | .softmax a d => vals[a]?.bind (softmaxOpK · d)
   | .zerosLike a => vals[a]?.map fun t => ⟨t.shape, (List.replicate (shapeSize t.shape) 0).toArray⟩
+  | .relu a => vals[a]?.map (Tensor.mapK fun v => max v 0)
   | op => evalOpK g w x vals op
 
 theorem semOp_eqK (g : Graph) (w : Weights α) (x : Input) (vals : Array (Tensor α)) (op : Op) :

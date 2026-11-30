@@ -178,7 +178,17 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # trusted beyond the kernel is then Lean's compiler and runtime, for this one evaluation; the receipt says
 # which it was (run, execution_assurance). Everything else is as before: the counted language, the budgets,
 # the last-bits test on the same runs. Run "kernel", the default, is unchanged.
-POLICY_VERSION = "open-lane-policy-v15"
+# v16 (30 November 2026): networks with ReLU, and the second-largest as a task. `Op.relu` (max x 0, entry by entry)
+# joins the network format: the specification gives it its meaning (Semantics.lean, over a number type with a
+# maximum, as the reals and the rationals are), the general checker computes it exactly on intervals (`drelu`;
+# `drelu_encl` proves the enclosure), and the single rule charges it as cost-v3 charges a negation, the output's
+# size (CountedGeneral.lean, TokensCost.lean; core/check/general.py of the pipeline). The task second_argmax
+# (Task.lean): the position of the second-largest token, ties broken by position, with a constant-label test
+# that fires exactly where every two positions keep their order on the box (secondArgmaxConstant_spec). The
+# exporter checks a task on a billion inputs a block at a time. Nothing changes for a network without ReLU or
+# another task: the allowlist, the budgets and the prices are as in v15. A candidate that states the
+# specification over a number type of its own needs a `Max` instance for it, which ℚ and ℝ have.
+POLICY_VERSION = "open-lane-policy-v16"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network

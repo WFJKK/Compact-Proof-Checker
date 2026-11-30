@@ -288,8 +288,8 @@ certifies the input if the label's lower bound is above every other output's upp
 
 - a product with the one-hot input (a lookup): the output's size; any other matrix product: the output's
   size times the inner dimension;
-- a sum, difference, product, addition, negation or `exp`: the output's size; a sum over a dimension: the
-  output's size times (the summed length - 1); a softmax: 3 per entry;
+- a sum, difference, product, addition, negation, `exp` or `relu` (policy v16): the output's size; a sum over
+  a dimension: the output's size times (the summed length - 1); a softmax: 3 per entry;
 - indexing, transposing, reshaping, concatenating, stacking, parameters: nothing;
 - the final comparison of the label's logit with the others: (outputs - 1).
 

@@ -253,6 +253,7 @@ def tplainCost (g : Graph) (ctx : TCtx) (vals : Array TV) (out : DT) : Op → Na
     | none => 0
   | .exp _ => shapeSize out.shape
   | .softmax _ _ => 3 * shapeSize out.shape
+  | .relu _ => shapeSize out.shape
   | _ => 0
 
 /-! ## The token rules -/

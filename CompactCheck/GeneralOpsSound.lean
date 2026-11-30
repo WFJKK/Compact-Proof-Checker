@@ -12,7 +12,7 @@ the same shape and entry `j` of `t` lies between `lo[j] * 2^e` and
 `hi[j] * 2^e`. Each operation of `General.lean`, given interval tensors
 that enclose its real arguments, succeeds on the real arguments in the sense
 of `Semantics.lean` (with the real exponential) and encloses the real
-result: `dbinary_sim`, `dneg_encl`, `dsum_sim`, `dexp_sim`, `dmove_sim`
+result: `dbinary_sim`, `dneg_encl`, `drelu_encl`, `dsum_sim`, `dexp_sim`, `dmove_sim`
 (indexing, transpose, unsqueeze, expand), `djoin_sim` (cat, stack),
 `dsoftmax_sim` and `dmatmul_sim`. The weights are enclosed by their
 conversion (`DT.ofRat_encl`).
@@ -554,6 +554,40 @@ theorem dneg_encl {a : DT} {t : Tensor ℝ} (h : a.Encl t) : (dneg a).Encl (t.ma
     constructor <;> linarith [this.1, this.2]
   · rw [mget_map_neg, mget_map_neg, dv_neg, dv_neg]
     constructor <;> linarith [this.1, this.2]
+
+theorem mget_map_max0 (a : Array ℤ) (j : ℕ) : mget (a.map (max · 0)) j = max (mget a j) 0 := by
+  simp only [mget, Array.getD_eq_getD_getElem?, Array.getElem?_map]
+  cases a[j]? <;> simp
+
+theorem dv_max0 (a : ℤ) (e : ℤ) : dv (max a 0) e = max (dv a e) 0 := by
+  unfold dv
+  have hp : (0 : ℝ) ≤ (2 : ℝ) ^ e := (zpow_pos (by norm_num) e).le
+  rcases le_total a 0 with h | h
+  · have : (a : ℝ) * 2 ^ e ≤ 0 := mul_nonpos_of_nonpos_of_nonneg (by exact_mod_cast h) hp
+    rw [max_eq_right h, max_eq_right this]
+    simp
+  · have : 0 ≤ (a : ℝ) * 2 ^ e := mul_nonneg (by exact_mod_cast h) hp
+    rw [max_eq_left h, max_eq_left this]
+
+theorem drelu_encl {a : DT} {t : Tensor ℝ} (h : a.Encl t) :
+    (drelu a).Encl (t.map fun v => max v 0) := by
+  obtain ⟨hs, ht, hlo, hhi, hex, hj⟩ := h
+  have e1 : drelu a = ⟨a.shape, a.lo.map (max · 0),
+      if a.exact then a.lo.map (max · 0) else a.hi.map (max · 0), a.e, a.exact⟩ := rfl
+  rw [e1]
+  refine DT.Encl.mk (by simp [Tensor.map, hs]) (by simp [Tensor.map, ht]) (by simp [hlo])
+    (by split_ifs <;> simp [hlo, hhi]) (by intro hx; simp only at hx; simp [hx]) ?_
+  intro j _
+  rw [Tensor.get_map_zero _ (by simp)]
+  simp only
+  have := hj j
+  split_ifs with hx
+  · have hlh := hex hx
+    rw [← hlh] at this
+    rw [mget_map_max0, dv_max0]
+    exact ⟨max_le_max this.1 le_rfl, max_le_max this.2 le_rfl⟩
+  · rw [mget_map_max0, mget_map_max0, dv_max0, dv_max0]
+    exact ⟨max_le_max this.1 le_rfl, max_le_max this.2 le_rfl⟩
 
 theorem normDim_lt {dim : ℤ} {r d : ℕ} (h : normDim dim r = some d) : d < r := by
   unfold normDim at h

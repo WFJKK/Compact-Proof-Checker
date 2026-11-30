@@ -457,7 +457,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v15"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v16"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -886,7 +886,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v15"
+    assert r["policy_version"] == "open-lane-policy-v16"
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -936,6 +936,20 @@ def test_the_compiled_run_of_the_attention_example_gives_the_bill_its_kernel_fac
     assert r["certified_count"] == kernel["claimed_count"] == 64
     s = r["scoring"]
     assert s["status"] == "scored" and s["bill"] == kernel["scored"]["claimed_bill"] == 64 * 191, s
+    assert s["length"] == s["bill"] + s["extract"] and s["last_bits"]["passed"] is True
+
+
+def test_the_compiled_run_of_a_network_with_relu(work):
+    """examples/open_lane/rnn_tiny_run (policy v16): the attention example's checker and soundness theorem, word for
+    word, on a recurrent network with ReLU: ARC's untrained network for the second-largest of 3 numbers, at 4
+    values a number (the pipeline's tests/rnn2nd_tiny). The service exports the ReLU and the task, the kernel
+    checks the soundness theorem, and the compiled run certifies the inputs the network gets right (24 of 64; the
+    float network's count), at the single rule's 81 a forward pass."""
+    r = submit(PROJECT / "examples" / "open_lane" / "rnn_tiny_run", work)
+    assert r["status"] == "accepted" and r["run"] == "compiled", r["reason"]
+    assert r["certified_count"] == 24
+    s = r["scoring"]
+    assert s["status"] == "scored" and s["bill"] == 64 * 81 and s["extract"] == 36, s
     assert s["length"] == s["bill"] + s["extract"] and s["last_bits"]["passed"] is True
 
 
@@ -1011,7 +1025,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v15"
+    assert r["policy_version"] == "open-lane-policy-v16"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1735,7 +1749,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v15"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v16"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):
