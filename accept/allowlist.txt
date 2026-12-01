@@ -46,6 +46,9 @@ CompactCheck.Interp.nofNat
 CompactCheck.Interp.single
 CompactCheck.Interp.interval
 CompactCheck.Interp.gsingle
+# The rule for one cell of a network on real inputs: CostM.rcell, soundness CostM.rcell_correct (1 December
+# 2026). To such a network what gsingle is to a network on tokens: the rule for one unit of the count.
+CompactCheck.Interp.rcell
 CompactCheck.instMonadInterp
 CompactCheck.Checker
 
@@ -380,6 +383,18 @@ CompactCheck.Graph.positions
 CompactCheck.Graph.values
 CompactCheck.Graph.nodes
 CompactCheck.Graph.output
+# a task on real inputs, as data: its shape, the kind of label and the test for cells with one label (no
+# number of the network; 1 December 2026)
+CompactCheck.RTask
+CompactCheck.RTask.name
+CompactCheck.RTask.positions
+CompactCheck.RTask.bins
+CompactCheck.RTask.kind
+CompactCheck.RTask.cellLabel
+CompactCheck.RTask.space
+CompactCheck.RLabel
+CompactCheck.RLabel.cell
+CompactCheck.secondArgmaxCell
 
 # cost-v4 (22 October 2026, after pilot 2 and review round 7): a checker may build a graph of the linear
 # family and call `single` on it (a small graph over the same weight names is a cheaper source of

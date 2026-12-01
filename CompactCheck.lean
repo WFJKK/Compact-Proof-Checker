@@ -46,3 +46,16 @@ import CompactCheck.TokensSound
 import CompactCheck.TokensLeafSound
 import CompactCheck.TokensCost
 import CompactCheck.FileSound
+import CompactCheck.NormalTable
+import CompactCheck.Bins
+import CompactCheck.SemanticsReal
+import CompactCheck.TaskRealDef
+import CompactCheck.TaskReal
+import CompactCheck.CorrectReal
+import CompactCheck.GeneralRealDef
+import CompactCheck.GeneralReal
+import CompactCheck.CellRuleDef
+import CompactCheck.CellRule
+import CompactCheck.CellCount
+import CompactCheck.Normal
+import CompactCheck.SpecReal

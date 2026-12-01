@@ -218,7 +218,14 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # fixed seed, half of them with at most three values a position, where ties are common (export_network.py,
 # input_chunks). The Lean task is what a proof is about, as before. Nothing else needed changing: no step of
 # the service lists a network's inputs.
-POLICY_VERSION = "open-lane-policy-v19"
+# v20 (1 December 2026, first part): networks on real inputs. In the library: the standard normal's bins of
+# equal probability and the theorem that a count of cells bounds the probability of a correct answer
+# (Normal.lean, SpecReal.lean), the test of a table of cut-point bounds (NormalTable.lean), and the rule for
+# one cell, `Interp.rcell` (CellRuleDef.lean, CellRule.lean), which with the real tasks' data is on the
+# allowlist. No command of the service reads a real network yet: the export, the protected modules and the
+# statement asked of a checker on one are the second part. Nothing changes for a network on tokens but the
+# digests (the interface has one more operation).
+POLICY_VERSION = "open-lane-policy-v20"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network

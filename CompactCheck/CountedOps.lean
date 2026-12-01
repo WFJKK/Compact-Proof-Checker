@@ -1,6 +1,7 @@
 import CompactCheck.CountedCheck
 import CompactCheck.CountedGeneral
 import CompactCheck.TokensCost
+import CompactCheck.CellRuleDef
 
 /-!
 # The counted language, as an interface: a checker is written for every interpreter
@@ -194,6 +195,13 @@ structure Interp : Type 1 where
       a box without a constant label. One call with all of a proof's token_interval leaves pays cost-v3's
       price; each further call pays for its rows again. Allowed only in the maximum-knowledge condition. -/
   gtokenIntervals : Graph → Task → List Box → M (List B)
+  /-- The rule for one cell of a network on real inputs (`Normal.lean`: one bin per position): the general
+      checker's interval arithmetic from the cell's box, which it takes from the table of cut-point bounds
+      in the weights, and the margin test for the cell's label; charged as cost-v3 charges an interval leaf
+      of a general network (`CostM.rcell`, `CellRuleDef.lean`; its soundness is `CostM.rcell_correct`). To
+      such a network it is what `gsingle` is to a network on tokens: the rule for one unit of the count.
+      `false` for a cell with an end bin or without one label. -/
+  rcell : Graph → RTask → List Nat → M B
 
 instance instMonadInterp (I : Interp) : Monad I.M := I.monad
 
@@ -243,6 +251,7 @@ abbrev Checker := (I : Interp) → I.M I.N
   gsingle := CostM.gsingle
   ginterval := CostM.ginterval
   gtokenIntervals := CostM.gtokenIntervals
+  rcell := CostM.rcell
 
 /-! ## The counting interpreter, operation by operation (all by `rfl`, for `simp`) -/
 
@@ -291,6 +300,7 @@ theorem counting_bor_run (cat : String) (a b : Bool) (env : Env) (c : Cost) :
 @[simp] theorem counting_gsingle : counting.gsingle = CostM.gsingle := rfl
 @[simp] theorem counting_ginterval : counting.ginterval = CostM.ginterval := rfl
 @[simp] theorem counting_gtokenIntervals : counting.gtokenIntervals = CostM.gtokenIntervals := rfl
+@[simp] theorem counting_rcell : counting.rcell = CostM.rcell := rfl
 
 /-- `do` notation in a checker uses the interpreter's monad; for the counting interpreter that is
     `CostM`'s, so `CostM.run_bind` and `CostM.run_pure` apply once these two are rewritten. -/
