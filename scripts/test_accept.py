@@ -457,7 +457,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v16"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v17"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -826,6 +826,7 @@ def test_a_probe_that_says_nothing_points_at_the_binary(monkeypatch, tmp_path):
     monkeypatch.setattr(accept, "run_boxed", lambda *a, **k: next(answers))
     monkeypatch.setattr(accept, "acceptcheck_binary", lambda: Path("/nowhere/acceptcheck"))
     monkeypatch.setattr(accept, "toolchain_root", lambda lean: tmp_path)
+    monkeypatch.setattr(accept, "PROBE_WORKERS", 1)  # all the runs in one process, one after another
     run = lambda: accept.last_bits_runs("Candidate.X.D", False, {"module": "Protected.N_toy_s0_c1"}, net, [], tmp_path, {},
                                         "process", tmp_path, [], tmp_path, timeout_s=9)
     r = run()
@@ -838,6 +839,66 @@ def test_a_probe_that_says_nothing_points_at_the_binary(monkeypatch, tmp_path):
     r = run()  # out of time before the candidate's code was reached: the service's
     assert r["status"] == "error" and "did not start its runs" in r["reason"], r
 
+
+
+def test_the_runs_each_in_a_process_of_its_own(monkeypatch, tmp_path):
+    """Policy v17: the run on the network and the runs on its copies are processes of their own, several at a
+    time. Together they answer what one process answered: the counts in the copies' order, the network's
+    process speaking for what the probe finds before any run, and the first run without a result deciding
+    where the checker stopped."""
+    sys.path.insert(0, str(HERE))
+    import accept
+    sys.path.pop(0)
+    net = tmp_path / "toy.json"
+    net.write_text(json.dumps({"network": "toy-s0", "weights": [{"name": "E", "shape": [2], "exp": -8, "ints": [3, -5]}]}))
+    monkeypatch.setattr(accept, "acceptcheck_binary", lambda: Path("/nowhere/acceptcheck"))
+    monkeypatch.setattr(accept, "toolchain_root", lambda lean: tmp_path)
+    monkeypatch.setattr(accept, "box_setup", lambda ws: None)
+    monkeypatch.setattr(accept, "PROBE_WORKERS", 3)
+    files = [f for _, f in accept.last_bits_files(net, tmp_path)]
+    jobs, answer = [], {}
+
+    def fake(ws, cmd, env, mode, timeout_s, read_extra, job="job", setup=True):
+        path = Path(cmd[cmd.index("--") - 1])
+        assert cmd[cmd.index("--") - 2] == "Candidate.X.D" and not setup, cmd  # one network file for each process
+        jobs.append(job)
+        i = 0 if path == net else 1 + files.index(path)
+        return answer.get(i) or {"rc": 0, "timed_out": False, "seconds": 1.0, "stderr": "", "stdout":
+                                 '{"status":"loaded"}\n{"status":"run","done":1,"count":%d,"bill":7}\n'
+                                 '{"status":"ok","runs":[{"count":%d,"bill":7}]}\n' % (60 + i, 60 + i)}
+
+    monkeypatch.setattr(accept, "run_boxed", fake)
+    run = lambda t=9: accept.last_bits_runs("Candidate.X.D", False, {"module": "Protected.N_toy_s0_c1"}, net, [], tmp_path,
+                                            {}, "process", tmp_path, [], tmp_path, timeout_s=t)
+    r = run()
+    assert r["status"] == "ok" and r["workers"] == 3 and r["base"] == {"count": 60, "bill": 7}, r
+    assert [c for _, c in r["counts"]] == [61, 62, 63, 64, 65, 66, 67, 68], r
+    assert [k for k, _ in r["counts"]] == [20, 20, 16, 16, 12, 12, 8, 8] and len(set(jobs)) == 9, (r, jobs)
+    # the run on copy 3 ends in the candidate's code: stopped there, with the network's run known
+    answer[3] = {"rc": -6, "stdout": '{"status":"loaded"}\n', "timed_out": False, "seconds": 3.0,
+                 "stderr": "libc++abi: terminating: deep recursion was detected at 'interpreter' (potential solution: more)"}
+    r = run()
+    assert r["status"] == "stopped" and r["done"] == 8 and "on copy 3 of 8" in r["reason"], r
+    assert r["base"] == {"count": 60, "bill": 7} and "deep recursion" in r["reason"] and r["rc"] == -6, r
+    # the network's own run out of time
+    answer[0] = {"rc": -9, "stdout": '{"status":"loaded"}\n', "stderr": "timed out", "timed_out": True, "seconds": 9.0}
+    r = run()
+    assert r["status"] == "stopped" and r["timed_out"] and "on the network did not finish within 9 s" in r["reason"], r
+    assert "base" not in r and r["done"] == 7, r
+    # what the probe finds before any run: the network's process speaks for all
+    answer.clear()
+    answer[0] = {"rc": 0, "stdout": '{"status":"uncompiled","reason":"no compiled code"}\n', "stderr": "",
+                 "timed_out": False, "seconds": 0.5}
+    r = run()
+    assert r["status"] == "uncompiled" and r["reason"] == "no compiled code", r
+    # a process that does not reach the candidate's code is the service's fault
+    answer[0] = {"rc": 1, "stdout": "", "stderr": "usage: acceptcheck check ...", "timed_out": False, "seconds": 0.1}
+    r = run()
+    assert r["status"] == "error" and "lake build acceptcheck" in r["reason"], r
+    # no time for a run to start: the runs before it used it up, which is the candidate's
+    answer.clear()
+    r = run(t=0)
+    assert r["status"] == "stopped" and r["timed_out"] and "on the network" in r["reason"] and r["done"] == 0, r
 
 
 # ---- the run by compiled code (policy v15) ----
@@ -886,7 +947,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v16"
+    assert r["policy_version"] == "open-lane-policy-v17"
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1025,7 +1086,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v16"
+    assert r["policy_version"] == "open-lane-policy-v17"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1749,7 +1810,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v16"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v17"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

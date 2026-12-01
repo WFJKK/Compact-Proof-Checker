@@ -719,7 +719,8 @@ the workspace's compiled modules and reports them in `scoring_preview.last_bits`
 the network, the count on each copy, whether that passes). A count that hangs on the weights' last bits then
 costs a compile to see, not a submission, whose kernel check comes first. The preview's runs are given two
 minutes at most (`PREVIEW_LAST_BITS_S`) and no more than the caller's call has left (`--limit-s`), so they
-never turn a finished compile into a call that was stopped.
+never turn a finished compile into a call that was stopped. The runs go at once, one per core (policy v17), so
+on a machine with nine cores or more a preview runs to its end when one run takes under two minutes.
 
 What it does not see: a copy compared with a tolerance. A checker that holds the weights rounded and asks
 only that the real ones be near them passes at every level finer than its tolerance. That form is bounded by
@@ -758,7 +759,8 @@ does for a lemma). The service
    the count and the bill are what `CostM.billed (D Interp.counting) ⟨weights, cert⟩` evaluates to, which
    with (1) and `CostM.exec_of_billed` is the result above;
 3. applies every scoring condition as before: the counted language, the size and plan budgets, the general
-   layer's kernel time, and the last-bits test, whose copies are run in the same process as (2).
+   layer's kernel time, and the last-bits test, whose copies are run as (2) is: each run a process of its own,
+   as many at once as the machine has cores (policy v17; before, one process made them one after another).
 
 Measured on the cloud machine (2 cores, 6 GB for a process), the same checkers both ways:
 

@@ -89,7 +89,9 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 
@@ -188,7 +190,16 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # exporter checks a task on a billion inputs a block at a time. Nothing changes for a network without ReLU or
 # another task: the allowlist, the budgets and the prices are as in v15. A candidate that states the
 # specification over a number type of its own needs a `Max` instance for it, which ℚ and ℝ have.
-POLICY_VERSION = "open-lane-policy-v16"
+# v17 (1 December 2026): the checker's runs each in a process of its own, several at once. A scored proof's
+# checker runs once on the network and once on each last-bits copy. These were one process, one run after
+# another, and on a network of a billion inputs a proof of 140 million operations took 40 minutes to score
+# (rnn-2nd-argmax3-ptl-1; a round has 90). Now each run is one `acceptcheck probe` on one file, in the box,
+# with a probe's limits, and as many go at once as the machine has cores (probe_workers;
+# ACCEPT_PROBE_WORKERS=1 is the old way, and the only way on one core). What a run computes, counts and is
+# charged does not change, nor a receipt but for its times and the `workers` of its run step. One thing does:
+# the runs still have CHECK_TIMEOUT_S together (a preview's: PREVIEW_LAST_BITS_S), but going at once each
+# may use nearly all of it, so a proof whose runs did not fit before may be scored now.
+POLICY_VERSION = "open-lane-policy-v17"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
@@ -253,6 +264,7 @@ LAST_BITS_RECORDED = (12, 8)
 LAST_BITS_COPIES = 2
 LAST_BITS_KEEP = Fraction(os.environ.get("ACCEPT_LAST_BITS_KEEP", "9/10"))
 PREVIEW_LAST_BITS_S = int(os.environ.get("ACCEPT_PREVIEW_LAST_BITS_S", 120))  # the most a development preview gives the runs
+PROBE_WORKERS = int(os.environ.get("ACCEPT_PROBE_WORKERS", 0))  # the checker's runs at once; 0: one per core
 GENERAL_KERNEL_BUDGET_MS = 120_000  # kernel time to replay the general layer
 
 
@@ -453,27 +465,45 @@ def seatbelt_profile(ws: Path, read: list[str], deny_read: list[str], execs: lis
     return "\n".join(rules) + "\n"
 
 
-def run_boxed(ws: Path, cmd: list[str], env: dict, mode: str, timeout_s: float, read_extra: list[str]) -> dict:
-    """Run cmd in the box rooted at ws (out/ and tmp/ writable). Returns rc, stdout, stderr, timed_out."""
-    sys.path.insert(0, str(_repo))
-    try:
-        from core.sandbox import SYSTEM_READ, DEVICE_READ, DEVICE_READ_WRITE, PROC_READ, python_paths
-        import core.harness as harness
-    finally:
-        sys.path.pop(0)
-    (ws / "out").mkdir(exist_ok=True)
-    (ws / "tmp").mkdir(exist_ok=True)
-    shutil.copy(harness.__file__, ws / "_harness.py")
-    shutil.copy(HERE / "_boxrun.py", ws / "_boxrun.py")
+_box_lock = threading.Lock()
+
+
+def box_setup(ws: Path) -> None:
+    """The box's own files in ws: out/ and tmp/, and the two scripts that lock a command in."""
+    with _box_lock:
+        sys.path.insert(0, str(_repo))
+        try:
+            import core.harness as harness
+        finally:
+            sys.path.pop(0)
+        (ws / "out").mkdir(exist_ok=True)
+        (ws / "tmp").mkdir(exist_ok=True)
+        shutil.copy(harness.__file__, ws / "_harness.py")
+        shutil.copy(HERE / "_boxrun.py", ws / "_boxrun.py")
+
+
+def run_boxed(ws: Path, cmd: list[str], env: dict, mode: str, timeout_s: float, read_extra: list[str],
+              job: str = "job", setup: bool = True) -> dict:
+    """Run cmd in the box rooted at ws (out/ and tmp/ writable). Returns rc, stdout, stderr, timed_out.
+    Commands that run at once in one box each name a `job` of their own, after one box_setup (setup=False)."""
+    with _box_lock:
+        sys.path.insert(0, str(_repo))
+        try:
+            from core.sandbox import SYSTEM_READ, DEVICE_READ, DEVICE_READ_WRITE, PROC_READ, python_paths
+        finally:
+            sys.path.pop(0)
+    if setup:
+        box_setup(ws)
     policy = None
     if mode == "landlock":
         read = [p for p in SYSTEM_READ + DEVICE_READ + PROC_READ if os.path.exists(p)] + [str(ws)] + read_extra
         policy = {"read": read, "read_write": [str(ws / "out"), str(ws / "tmp")] + list(DEVICE_READ_WRITE),
                   "own_proc": True}
-    job = {"policy": policy, "limits": {"RLIMIT_AS": MEMORY_MB << 20, "RLIMIT_CPU": int(timeout_s) + 60},
-           "cwd": str(ws), "env": env, "cmd": cmd}
-    (ws / "job.json").write_text(json.dumps(job))
-    argv = [sys.executable, "-I", "-B", str(ws / "_boxrun.py"), str(ws / "job.json")]
+    job_spec = {"policy": policy, "limits": {"RLIMIT_AS": MEMORY_MB << 20, "RLIMIT_CPU": int(timeout_s) + 60},
+                "cwd": str(ws), "env": env, "cmd": cmd}
+    job_file = ws / f"{job}.json"
+    job_file.write_text(json.dumps(job_spec))
+    argv = [sys.executable, "-I", "-B", str(ws / "_boxrun.py"), str(job_file)]
     if mode == "seatbelt":
         # the profile holds from the start, so Python's own folders must be readable too (in landlock mode
         # _boxrun.py locks itself in after Python has started)
@@ -882,11 +912,12 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
             receipt.update(status="accepted", statement=last.get("statement"), replayed_constants=last.get("replayed"))
             return finish(receipt, work, t0)
         if run == "compiled":
-            # the run: the compiled checker on the network, and on the last-bits copies in the same process
+            # the run: the compiled checker on the network and on the last-bits copies, each in a process of its own
             res = last_bits_runs(scored["checker"], scored.get("plan") is not None, prot, net_json, list(zip(order, oleans)),
                                  ws, env, mode, lean, lp_all, work)
             receipt["steps"].append({"step": "run", "rc": res["rc"], "seconds": res["seconds"],
-                                     "timed_out": res["timed_out"], "status": res["status"]})
+                                     "timed_out": res["timed_out"], "status": res["status"],
+                                     "workers": res.get("workers")})
             if res["status"] == "error":
                 raise Infra(f"acceptcheck probe failed: {res['reason']}")
             base = res.get("base") or {}  # the run on the network: known also when a later run, on a copy, was stopped
@@ -1039,47 +1070,35 @@ def last_bits_files(net_json: Path, work: Path) -> list[tuple[int, Path]]:
     return files
 
 
-def last_bits_runs(checker: str, planned: bool, prot: dict, net_json: Path, modules: list[tuple[str, str]], ws: Path,
-                   env: dict, mode: str, lean: Path, lp_all: list[str], work: Path,
-                   timeout_s: float = CHECK_TIMEOUT_S) -> dict:
-    """Run a compiled checker on the network and on its last-bits copies (`acceptcheck probe`), with the
-    certificate and plan of the protected module. Returns a dict with "status", "seconds", "rc", "timed_out" and
-      ok          "base": {count, bill}, "counts": [(level, count)]; a run in which the checker fails counts 0
-      replaced    "module", "by": a module of the candidate replaces compiled code or runs code when loaded
-      uncompiled  "reason": the checker has no compiled code (noncomputable)
-      untyped     "reason": the name is not a checker's (its type is not Checker, or List Nat → Checker with a plan)
-      stopped     "reason", "done": the checker's own code did not run to the end (a crash, memory, timeout_s),
-                  after `done` of the runs; with "base" when the run on the network was among them
-      error       "reason": the probe itself could not be run; the service's fault, not the candidate's."""
-    files = last_bits_files(net_json, work)
-    cmd = [str(acceptcheck_binary()), "probe-planned" if planned else "probe", prot["module"], checker, str(net_json)] + \
-        [str(f) for _, f in files] + ["--"] + [f"{m}={o}" for m, o in modules]
-    chk = run_boxed(ws, cmd, env, mode, timeout_s,
-                    [str(toolchain_root(lean)), str(LEAN_PROJECT), str(net_json), str(files[0][1].parent)] + lp_all)
-    out = {"seconds": chk["seconds"], "rc": chk["rc"], "timed_out": chk["timed_out"]}
+def probe_workers(runs: int) -> int:
+    """How many of a checker's runs go at once: one per core and at most one per run (ACCEPT_PROBE_WORKERS
+    sets the number; 1 makes all the runs in one process, one after another, as before policy v17)."""
+    return max(1, min(runs, PROBE_WORKERS or os.cpu_count() or 1))
+
+
+def probe_lines(chk: dict) -> list[dict]:
+    """What a probe printed: one JSON object per line; the last decides (AcceptMain.lean, runProbe)."""
     lines = []
-    for line in chk["stdout"].splitlines():  # one JSON object per line; the last decides (AcceptMain.lean, runProbe)
+    for line in chk["stdout"].splitlines():
         if line.startswith("{"):
             try:
                 lines.append(json.loads(line))
             except ValueError:
                 pass
+    return lines
+
+
+def probe_unfinished(out: dict, chk: dict, lines: list[dict], done: int, base: dict | None, copy: int, copies: int,
+                     timeout_s: float, waited: bool = False) -> dict:
+    """The answer for a probe that did not run to its end, from the process that did not: `stopped` when it
+    ended in the candidate's code (after `done` of the runs, in the run on copy `copy`, 0 the network itself),
+    `error` when it did not get that far, which is the service's fault."""
     last = lines[-1] if lines else {}
-    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") in ("replaced", "uncompiled", "untyped"):
-        return {**out, "status": last["status"], "module": last.get("module"), "by": last.get("by"),
-                "reason": last.get("reason")}
-    runs = last.get("runs") or []
-    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") == "ok" and len(runs) == 1 + len(files):
-        return {**out, "status": "ok", "base": runs[0],
-                "counts": [(k, int(r.get("count") or 0)) for (k, _), r in zip(files, runs[1:])]}
-    if any(d.get("status") == "loaded" for d in lines) and last.get("status") in ("loaded", "run"):
+    if waited or (any(d.get("status") == "loaded" for d in lines) and last.get("status") in ("loaded", "run")):
         # everything of the service's was done; the process ended in the candidate's code
-        ran = [d for d in lines if d.get("status") == "run"]
-        done = max([int(d.get("done") or 0) for d in ran], default=0)
-        first = [d for d in ran if d.get("done") == 1 and "count" in d]  # the run on the network, when it was made
-        if first:
-            out["base"] = {"count": first[0].get("count"), "bill": first[0].get("bill")}
-        where = "on the network" if done == 0 else f"on copy {done} of {len(files)}"
+        if base:
+            out["base"] = {"count": base.get("count"), "bill": base.get("bill")}
+        where = "on the network" if copy == 0 else f"on copy {copy} of {copies}"
         if chk["timed_out"]:
             why = f"did not finish within {timeout_s:.0f} s"
         else:
@@ -1097,6 +1116,81 @@ def last_bits_runs(checker: str, planned: bool, prot: dict, net_json: Path, modu
             "reason": (last.get("reason") if last.get("status") == "error" else None) or
                       (f"acceptcheck probe answered {str(last)[:600]}" if chk["rc"] == 0 else
                        (chk["stdout"] + chk["stderr"])[-1500:])}
+
+
+def last_bits_runs(checker: str, planned: bool, prot: dict, net_json: Path, modules: list[tuple[str, str]], ws: Path,
+                   env: dict, mode: str, lean: Path, lp_all: list[str], work: Path,
+                   timeout_s: float = CHECK_TIMEOUT_S) -> dict:
+    """Run a compiled checker on the network and on its last-bits copies (`acceptcheck probe`), with the
+    certificate and plan of the protected module. Each run is a process of its own, as many at once as
+    probe_workers allows, and all of them have timeout_s together. Returns a dict with "status", "seconds",
+    "rc", "timed_out", "workers" and
+      ok          "base": {count, bill}, "counts": [(level, count)]; a run in which the checker fails counts 0
+      replaced    "module", "by": a module of the candidate replaces compiled code or runs code when loaded
+      uncompiled  "reason": the checker has no compiled code (noncomputable)
+      untyped     "reason": the name is not a checker's (its type is not Checker, or List Nat → Checker with a plan)
+      stopped     "reason", "done": the checker's own code did not run to the end (a crash, memory, timeout_s),
+                  with `done` of the runs made; with "base" when the run on the network was among them
+      error       "reason": the probe itself could not be run; the service's fault, not the candidate's."""
+    files = last_bits_files(net_json, work)
+    nets = [net_json] + [f for _, f in files]
+    head = [str(acceptcheck_binary()), "probe-planned" if planned else "probe", prot["module"], checker]
+    tail = ["--"] + [f"{m}={o}" for m, o in modules]
+    read = [str(toolchain_root(lean)), str(LEAN_PROJECT), str(net_json), str(files[0][1].parent)] + lp_all
+    workers = probe_workers(len(nets))
+    if workers > 1:
+        return last_bits_runs_apart(head, tail, nets, files, ws, env, mode, timeout_s, read, workers)
+    chk = run_boxed(ws, head + [str(f) for f in nets] + tail, env, mode, timeout_s, read)
+    out = {"seconds": chk["seconds"], "rc": chk["rc"], "timed_out": chk["timed_out"], "workers": 1}
+    lines = probe_lines(chk)
+    last = lines[-1] if lines else {}
+    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") in ("replaced", "uncompiled", "untyped"):
+        return {**out, "status": last["status"], "module": last.get("module"), "by": last.get("by"),
+                "reason": last.get("reason")}
+    runs = last.get("runs") or []
+    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") == "ok" and len(runs) == 1 + len(files):
+        return {**out, "status": "ok", "base": runs[0],
+                "counts": [(k, int(r.get("count") or 0)) for (k, _), r in zip(files, runs[1:])]}
+    ran = [d for d in lines if d.get("status") == "run"]
+    done = max([int(d.get("done") or 0) for d in ran], default=0)
+    first = [d for d in ran if d.get("done") == 1 and "count" in d]  # the run on the network, when it was made
+    return probe_unfinished(out, chk, lines, done, first[0] if first else None, done, len(files), timeout_s)
+
+
+def last_bits_runs_apart(head: list[str], tail: list[str], nets: list[Path], files: list[tuple[int, Path]], ws: Path,
+                         env: dict, mode: str, timeout_s: float, read: list[str], workers: int) -> dict:
+    """last_bits_runs with each run in a process of its own, `workers` of them at a time (policy v17). A run
+    is what it was: one `acceptcheck probe` on one file, in the box, with the limits of a probe. What the
+    probe finds before any run (a module that replaces compiled code, a checker without compiled code or of
+    another type) every process finds, and the network's speaks for all."""
+    t0 = time.time()
+    box_setup(ws)
+
+    def one(arg: tuple[int, Path]) -> dict:
+        i, path = arg
+        left = t0 + timeout_s - time.time()
+        if left < 1:  # the runs before it used the time up
+            return {"rc": -9, "stdout": "", "stderr": "timed out", "timed_out": True, "seconds": 0.0, "waited": True}
+        return run_boxed(ws, head + [str(path)] + tail, env, mode, left, read, job=f"job-run{i}", setup=False)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        chks = list(pool.map(one, enumerate(nets)))
+    out = {"seconds": round(time.time() - t0, 1), "rc": next((c["rc"] for c in chks if c["rc"] != 0), 0),
+           "timed_out": any(c["timed_out"] for c in chks), "workers": workers}
+    parsed = [probe_lines(c) for c in chks]
+    lasts = [p[-1] if p else {} for p in parsed]
+    clean = [not c["timed_out"] and c["rc"] == 0 for c in chks]
+    if clean[0] and lasts[0].get("status") in ("replaced", "uncompiled", "untyped"):
+        return {**out, "status": lasts[0]["status"], "module": lasts[0].get("module"), "by": lasts[0].get("by"),
+                "reason": lasts[0].get("reason")}
+    results = [(l.get("runs") or [None])[0] if ok and l.get("status") == "ok" and len(l.get("runs") or []) == 1 else None
+               for ok, l in zip(clean, lasts)]
+    if all(r is not None for r in results):
+        return {**out, "status": "ok", "base": results[0],
+                "counts": [(k, int(r.get("count") or 0)) for (k, _), r in zip(files, results[1:])]}
+    bad = next(i for i, r in enumerate(results) if r is None)  # the first run without a result decides
+    return probe_unfinished(out, chks[bad], parsed[bad], sum(r is not None for r in results), results[0], bad,
+                            len(files), timeout_s, waited=bool(chks[bad].get("waited")))
 
 
 def last_bits_block(count: int, counts: list[tuple[int, int]]) -> tuple[dict, int, int]:
@@ -1183,7 +1277,7 @@ def last_bits(scored: dict, out: dict, count: int, prot: dict, net_json: Path, m
     res = last_bits_runs(scored["checker"], scored.get("plan") is not None, prot, net_json, modules, ws, env, mode,
                          lean, lp_all, work)
     receipt["steps"].append({"step": "last_bits", "rc": res["rc"], "seconds": res["seconds"],
-                             "timed_out": res["timed_out"], "status": res["status"]})
+                             "timed_out": res["timed_out"], "status": res["status"], "workers": res.get("workers")})
     if res["status"] == "error":
         # the proof is verified and its scoring is not settled: the receipt must not read as scored
         receipt["scoring"] = {**out, "status": None, "reason": "the last-bits test could not be run", "bill": None,
