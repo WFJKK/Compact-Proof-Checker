@@ -31,7 +31,8 @@ CHECKER = PROJECT / ".lake" / "build" / "bin" / "compactcheck"
 REPO = Path(os.environ.get("COMPACT_PROOF_REPO", PROJECT.parent / "auto-research-compact-proof"))
 MODELS = ["models/attn-max2", "models/attn-min2", "models/attn-max4", "models/attn-min4",
           "tests/attn_max2_tiny", "tests/attn_min2_tiny", "tests/attn_max4_tiny", "tests/attn_min4_tiny",
-          "models/rnn-2nd-argmax3", "tests/rnn2nd_k16", "tests/rnn2nd_tiny"]  # networks with ReLU (policy v16)
+          "models/rnn-2nd-argmax3", "tests/rnn2nd_k16", "tests/rnn2nd_tiny",  # networks with ReLU (policy v16)
+          "models/rnn-2nd-argmax10"]  # ten positions: 2^100 inputs, the task found on drawn inputs (policy v19)
 MAX_PARAMS = 20000  # the largest networks are slow in the Python checker and add nothing
 
 pytestmark = pytest.mark.skipif(not (REPO / "core").is_dir() or not CHECKER.exists(),

@@ -72,16 +72,34 @@ def all_inputs(space: list[int]) -> np.ndarray:
     return np.array(list(itertools.product(*[range(v) for v in space])), dtype=np.int64)
 
 
+LISTED_INPUTS = 1 << 31  # the largest space whose inputs are all listed to find the task
+DRAWN_BLOCKS, DRAWN_BLOCK = 16, 1 << 16  # inputs drawn from a larger space, in blocks
+
+
 def input_chunks(space: list[int]):
-    """Every input of the space, in order, a block at a time: one block for each token at the first
-    position (a space of a billion inputs is never held at once)."""
-    rest = all_inputs(space[1:])
-    for t in range(space[0]):
-        yield np.concatenate([np.full((len(rest), 1), t, dtype=np.int64), rest], axis=1)
+    """The inputs the task is found on, a block at a time. Every input of the space, in order, one block for
+    each token at the first position (a space of a billion inputs is never held at once). A space of more
+    than LISTED_INPUTS inputs cannot be listed (ten positions of 1,024 values are 2^100 inputs): then inputs
+    drawn with a fixed seed, half of them from the whole space and half from at most three values a position,
+    where equal tokens are common, and it is on ties that the tasks differ in their details."""
+    total = 1
+    for v in space:
+        total *= v
+    if total <= LISTED_INPUTS:
+        rest = all_inputs(space[1:])
+        for t in range(space[0]):
+            yield np.concatenate([np.full((len(rest), 1), t, dtype=np.int64), rest], axis=1)
+        return
+    rng = np.random.default_rng(0)
+    for block in range(DRAWN_BLOCKS):
+        tops = [v if block % 2 == 0 else min(v, 3) for v in space]
+        yield np.stack([rng.integers(0, t, size=DRAWN_BLOCK) for t in tops], axis=1).astype(np.int64)
 
 
 def find_task(task_module, sizes: dict, space: list[int]) -> str:
-    """The Lean task that agrees with the model folder's label on every input."""
+    """The Lean task that agrees with the model folder's label on every input (on a space too large to list:
+    on every drawn input, see input_chunks; the Lean task is then what a proof is about, and the folder's label
+    is trusted to be it beyond the drawn inputs)."""
     left = dict(LEAN_TASKS)
     for tokens in input_chunks(space):
         labels = np.asarray(task_module.label(tokens, sizes), dtype=np.int64)

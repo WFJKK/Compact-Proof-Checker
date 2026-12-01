@@ -457,7 +457,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v18"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v19"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -986,6 +986,40 @@ def test_the_run_by_native_code_gives_what_the_interpreted_run_gives(work):
     assert native["scoring"]["last_bits"]["runs"] == plain["scoring"]["last_bits"]["runs"]
 
 
+def test_the_task_of_a_space_too_large_to_list_is_found_on_drawn_inputs():
+    """Policy v19: ten positions of 1,024 values are 2^100 inputs. The export compares the folder's labels with
+    the Lean tasks' on inputs drawn with a fixed seed, half of them from at most three values a position, where
+    equal tokens are common; a space that can be listed is still listed whole."""
+    import numpy as np
+    sys.path.insert(0, str(HERE))
+    import export_network as ex
+    sys.path.pop(0)
+    small = list(ex.input_chunks([4, 4, 4]))
+    assert len(small) == 4 and sum(len(b) for b in small) == 64
+    blocks = list(ex.input_chunks([1024] * 10))
+    assert len(blocks) == ex.DRAWN_BLOCKS and all(b.shape == (ex.DRAWN_BLOCK, 10) for b in blocks)
+    assert blocks[0].max() > 1000 and blocks[1].max() == 2  # the whole space, then three values a position
+    ties = np.mean([len(set(row)) < 10 for row in blocks[1][:2000]])
+    assert ties == 1.0  # ten tokens of three values always tie
+    assert all(np.array_equal(a, b) for a, b in zip(blocks, ex.input_chunks([1024] * 10)))  # a fixed seed
+
+    class Task:
+        @staticmethod
+        def label(tokens, sizes):
+            return np.argsort(-np.asarray(tokens), axis=1, kind="stable")[:, 1]
+
+    assert ex.find_task(Task, {}, [1024] * 10) == "second_argmax"
+
+    class Other:  # ties to the later position: not the Lean task, and only inputs with ties tell
+        @staticmethod
+        def label(tokens, sizes):
+            t = np.asarray(tokens)
+            return t.shape[1] - 1 - np.argsort(-t[:, ::-1], axis=1, kind="stable")[:, 1]
+
+    with pytest.raises(ex.ExportError):
+        ex.find_task(Other, {}, [1024] * 10)
+
+
 # ---- the run by compiled code (policy v15) ----
 
 RUN = PROJECT / "examples" / "open_lane" / "max2_tiny_run"
@@ -1032,7 +1066,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v18"
+    assert r["policy_version"] == "open-lane-policy-v19"
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1171,7 +1205,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v18"
+    assert r["policy_version"] == "open-lane-policy-v19"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1895,7 +1929,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v18"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v19"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

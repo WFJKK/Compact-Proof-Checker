@@ -212,7 +212,13 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # before this version), a library that cannot be loaded, or a native run that ends without a result, and the
 # runs are made interpreted. Only a native run out of time is not repeated. ACCEPT_NATIVE=0 turns it off.
 # What is trusted for a count grows by the C compiler, as it already was for the runner and the library.
-POLICY_VERSION = "open-lane-policy-v18"
+# v19 (1 December 2026): networks whose inputs cannot be listed. The export finds a model folder's task among
+# the Lean tasks by comparing labels, on every input until now. Ten positions of 1,024 values are 2^100 inputs
+# (the pipeline's models/rnn-2nd-argmax10): above 2^31 inputs the labels are compared on inputs drawn with a
+# fixed seed, half of them with at most three values a position, where ties are common (export_network.py,
+# input_chunks). The Lean task is what a proof is about, as before. Nothing else needed changing: no step of
+# the service lists a network's inputs.
+POLICY_VERSION = "open-lane-policy-v19"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
