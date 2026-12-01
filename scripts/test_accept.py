@@ -457,7 +457,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v17"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v18"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -901,6 +901,91 @@ def test_the_runs_each_in_a_process_of_its_own(monkeypatch, tmp_path):
     assert r["status"] == "stopped" and r["timed_out"] and "on the network" in r["reason"] and r["done"] == 0, r
 
 
+def test_a_native_run_without_a_result_is_run_again_interpreted(monkeypatch, tmp_path):
+    """Policy v18: the candidate's part of a run goes as machine code when a library of it can be built, and
+    the interpreted run stays the one that decides: a library that cannot be loaded, or a native run that ends
+    without a result, is followed by the interpreted runs, and only a native run out of time is not (the
+    interpreted one is slower). The answer says which code ran."""
+    sys.path.insert(0, str(HERE))
+    import accept
+    sys.path.pop(0)
+    net = tmp_path / "toy.json"
+    net.write_text(json.dumps({"network": "toy-s0", "weights": [{"name": "E", "shape": [2], "exp": -8, "ints": [3, -5]}]}))
+    monkeypatch.setattr(accept, "acceptcheck_binary", lambda: Path("/nowhere/acceptcheck"))
+    monkeypatch.setattr(accept, "toolchain_root", lambda lean: tmp_path)
+    monkeypatch.setattr(accept, "native_library", lambda *a, **k: (Path("/box/libchecker.so"), "native library of 1 modules", 2.0))
+    ok = {"status": "ok", "seconds": 1.0, "rc": 0, "timed_out": False, "workers": 2, "base": {"count": 5, "bill": 7}, "counts": []}
+    calls, native_answer = [], {}
+
+    def made(head, tail, nets, files, ws, env, mode, timeout_s, read, workers):
+        native = any(a.startswith("--native=") for a in head)
+        calls.append("native" if native else "interpreted")
+        return dict(native_answer) if native else dict(ok)
+
+    monkeypatch.setattr(accept, "last_bits_runs_made", made)
+    run = lambda: accept.last_bits_runs("Candidate.X.D", False, {"module": "Protected.N_toy_s0_c1"}, net, [], tmp_path, {},
+                                        "process", tmp_path, [], tmp_path, timeout_s=90)
+    native_answer.update(ok)
+    r = run()
+    assert r["status"] == "ok" and r["code"] == "native" and calls == ["native"] and "run again" not in r["native"], r
+    for answer in ({"status": "native_failed", "reason": "native: the library cannot be loaded: no such symbol"},
+                   {"status": "stopped", "reason": "its run on the network ended without a result (exit code -11)", "done": 0}):
+        calls.clear(); native_answer.clear()
+        native_answer.update({"seconds": 1.0, "rc": 0, "timed_out": False, "workers": 2, **answer})
+        r = run()
+        assert calls == ["native", "interpreted"] and r["status"] == "ok" and r["code"] == "interpreted", r
+        assert "run again interpreted" in r["native"] and answer["reason"][:40] in r["native"], r
+    calls.clear(); native_answer.clear()
+    native_answer.update({"status": "stopped", "seconds": 90.0, "rc": -9, "timed_out": True, "workers": 2, "done": 3,
+                          "reason": "its run on copy 3 of 8 did not finish within 88 s"})
+    r = run()
+    assert calls == ["native"] and r["status"] == "stopped" and r["code"] == "native", r
+    # turned off: the runs are interpreted and say why
+    monkeypatch.setattr(accept, "NATIVE", False)
+    calls.clear()
+    r = run()
+    assert calls == ["interpreted"] and r["code"] == "interpreted" and "turned off" in r["native"], r
+
+
+def test_the_initializers_a_native_library_stands_in_for():
+    """The C of a module calls the initializers of the modules it imports. The library holds the candidate's
+    modules and the protected ones they import; for every other imported module it holds an empty, hidden
+    initializer, and a protected module is known by its initializer's name."""
+    sys.path.insert(0, str(HERE))
+    import accept
+    sys.path.pop(0)
+    a = ("lean_object* initialize_Init(uint8_t builtin);\nlean_object* initialize_Protected_N__toy__s0(uint8_t builtin);\n"
+         "lean_object* initialize_CompactCheck_CompactCheck_Soundness(uint8_t builtin);\n"
+         "LEAN_EXPORT lean_object* initialize_Candidate_A(uint8_t builtin) {\n}\n")
+    b = ("lean_object* initialize_Init(uint8_t builtin);\nlean_object* initialize_Candidate_A(uint8_t builtin);\n"
+         "LEAN_EXPORT lean_object* initialize_Candidate_B(uint8_t builtin) {\n}\n")
+    stubs = accept.native_stubs([a, b])
+    names = accept.INIT_DEF.findall(stubs.replace('__attribute__((visibility("hidden"))) ', "LEAN_EXPORT "))
+    assert names == ["initialize_CompactCheck_CompactCheck_Soundness", "initialize_Init", "initialize_Protected_N__toy__s0"], stubs
+    assert stubs.count('visibility("hidden")') == 3 and "(uint8_t builtin) { return lean_io_result_mk_ok(lean_box(0)); }" in stubs
+    assert accept.mangled_init("Protected.N_toy_s0") == "initialize_Protected_N__toy__s0"
+    assert "initialize_Protected_N__toy__s0" not in accept.native_stubs([a, b, "LEAN_EXPORT lean_object* initialize_Protected_N__toy__s0(uint8_t builtin) {\n}\n"])
+
+
+def test_the_run_by_native_code_gives_what_the_interpreted_run_gives(work):
+    """Policy v18, on examples/open_lane/rnn_tiny_run: the same submission with the candidate's code run as
+    machine code and interpreted (ACCEPT_NATIVE=0) is accepted with the same count, bill, length and last-bits
+    counts, and the receipt's run step says which code ran. On Linux the toolchain's compiler builds the
+    library; elsewhere the step says why not when it does not."""
+    cand = PROJECT / "examples" / "open_lane" / "rnn_tiny_run"
+    native, plain = submit(cand, work), submit(cand, work, env={"ACCEPT_NATIVE": "0"})
+    step = lambda r: [x for x in r["steps"] if x["step"] == "run"][0]
+    assert native["status"] == plain["status"] == "accepted", (native["reason"], plain["reason"])
+    assert step(plain)["code"] == "interpreted" and "turned off" in step(plain)["native"], step(plain)
+    assert step(native)["code"] in ("native", "interpreted") and step(native)["native"], step(native)
+    if sys.platform.startswith("linux"):
+        assert step(native)["code"] == "native" and "native library of" in step(native)["native"], step(native)
+    assert native["certified_count"] == plain["certified_count"] == 24
+    for key in ("status", "bill", "extract", "length", "description_size"):
+        assert native["scoring"][key] == plain["scoring"][key], key
+    assert native["scoring"]["last_bits"]["runs"] == plain["scoring"]["last_bits"]["runs"]
+
+
 # ---- the run by compiled code (policy v15) ----
 
 RUN = PROJECT / "examples" / "open_lane" / "max2_tiny_run"
@@ -947,7 +1032,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v17"
+    assert r["policy_version"] == "open-lane-policy-v18"
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1086,7 +1171,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v17"
+    assert r["policy_version"] == "open-lane-policy-v18"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1810,7 +1895,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v17"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v18"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

@@ -761,6 +761,9 @@ does for a lemma). The service
 3. applies every scoring condition as before: the counted language, the size and plan budgets, the general
    layer's kernel time, and the last-bits test, whose copies are run as (2) is: each run a process of its own,
    as many at once as the machine has cores (policy v17; before, one process made them one after another).
+   Since policy v18 the candidate's own code runs as machine code where the service can build a library of it
+   (`native_library` in `scripts/accept.py`; the receipt's run step says `code: native` or `interpreted`
+   and why). The count and the bill do not depend on it.
 
 Measured on the cloud machine (2 cores, 6 GB for a process), the same checkers both ways:
 

@@ -772,11 +772,16 @@ def jsonOutNow (fields : List (String × Json)) : IO Unit := do
     The compiled object is read as the function its type says it is, so the type is checked first, by the
     kernel: `Checker`, or `List Nat → Checker` for a planned one. For a scored proof the soundness and instance
     statements have said so already; a development preview may be asked about any name. -/
-unsafe def evalCheckerImpl (prot D module : Name) (planned : Bool) :
+unsafe def evalCheckerImpl (prot D module : Name) (planned : Bool) (native : Option String) :
     IO (Except (Bool × String) (CompactCheck.Weights Rat → Option (Nat × Nat))) := do
   -- Lean loads compiled code only with initializers enabled. The trusted modules' may run, as for
   -- `evalProtected`; the candidate's modules have none (`runProbe` refuses one that has)
   enableInitializersExecution
+  -- the native library goes in before the modules are imported: importing a module runs its native
+  -- initializer when one is found, and the library's code reads what that sets (its constants)
+  if let some lib := native then
+    try Lean.loadDynlib lib
+    catch e => return .error (false, s!"native: the library cannot be loaded: {e}")
   let env ← importModules #[{ module := prot }, { module := module }] {} (trustLevel := 0) (loadExts := true)
   let checker := mkConst ``CompactCheck.Checker
   let expected := if planned then mkForall `plan .default (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) checker else checker
@@ -797,8 +802,10 @@ unsafe def evalCheckerImpl (prot D module : Name) (planned : Bool) :
     else pure []
   jsonOutNow [("status", "loaded")]
   -- a checker is a function of an interpreter, which lives one universe up: `evalConst` gives the compiled
-  -- object, read here as the function it is
-  match env.evalConst NonScalar {} D with
+  -- object, read here as the function it is. With a native library Lean is told to take a definition's
+  -- machine code where it finds it (the library's, for the candidate's modules), and interprets the rest
+  let opts : Options := if native.isSome then ({} : Options).setBool `interpreter.prefer_native true else {}
+  match env.evalConst NonScalar opts D with
   | .error e => return .error (true, e)
   | .ok obj =>
     if planned then
@@ -809,7 +816,7 @@ unsafe def evalCheckerImpl (prot D module : Name) (planned : Bool) :
       return .ok fun w => CompactCheck.CostM.billed (d CompactCheck.Interp.counting) ⟨w, cert⟩
 
 @[implemented_by evalCheckerImpl]
-opaque evalChecker (prot D module : Name) (planned : Bool) :
+opaque evalChecker (prot D module : Name) (planned : Bool) (native : Option String) :
     IO (Except (Bool × String) (CompactCheck.Weights Rat → Option (Nat × Nat)))
 
 /-- Run the checker on every network file. The checker's type is not checked here: the service calls this
@@ -820,8 +827,14 @@ opaque evalChecker (prot D module : Name) (planned : Bool) :
     `{"status":"loaded"}`, and `{"status":"run","done":k,"count":n,"bill":b}` after each run, with what that
     run gave (so the run on the network is known when a later run is stopped). So a process that ends without a
     last word (a stack that overflows, memory, the time limit) ended in the candidate's code exactly when
-    `loaded` was written. -/
-def runProbe (prot D : Name) (planned : Bool) (nets : List String) (modules : List (String × String)) : IO UInt32 := do
+    `loaded` was written.
+
+    `native` (policy v18) is a shared library the service built from the C that Lean wrote when it compiled
+    the candidate's modules and the network's: the same compiled code, as machine code, so the candidate's part
+    of a run is not interpreted. The count and the bill are what they are without it. When the library cannot
+    be loaded the answer is `{"status":"native_failed"}` and the service runs the checker interpreted. -/
+def runProbe (prot D : Name) (planned : Bool) (nets : List String) (modules : List (String × String))
+    (native : Option String := none) : IO UInt32 := do
   initSearchPath (← findSysroot)
   -- the candidate's modules: none may replace compiled code or run code when loaded, and one declares the checker
   let mut home : Option Name := none
@@ -841,13 +854,13 @@ def runProbe (prot D : Name) (planned : Bool) (nets : List String) (modules : Li
     | .error e =>
       jsonOut [("status", "error"), ("reason", s!"cannot read {path}: {e}")]
       return 0
-  let run ← match ← evalChecker prot D module planned with
+  let run ← match ← evalChecker prot D module planned native with
     | .ok f => pure f
+    | .error (false, e) =>
+      jsonOut [("status", if e.startsWith "native: " then "native_failed" else "error"), ("reason", e)]
+      return 0
     | .error (true, e) =>
       jsonOut [("status", if e.startsWith "not a checker" then "untyped" else "uncompiled"), ("reason", e)]
-      return 0
-    | .error (false, e) =>
-      jsonOut [("status", "error"), ("reason", e)]
       return 0
   let mut runs : Array Json := #[]
   for w in weights do
@@ -869,7 +882,7 @@ def usage : String :=
   "       acceptcheck check-score <target> <candidate const> <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck check-score-planned <target> <candidate const> <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck lemma <theorem> <trusted modules...> -- <candidate oleans...>\n" ++
-  "       acceptcheck probe[-planned] <protected module> <checker> <network.json>... -- <module>=<olean>...\n" ++
+  "       acceptcheck probe[-planned] <protected module> <checker> [--native=<library>] <network.json>... -- <module>=<olean>...\n" ++
   "       acceptcheck size <checker const> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck closure <checker const> <allowlist> <protected module> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck protected <network.json> <protected module> <protected olean>"
@@ -963,14 +976,17 @@ def main (args : List String) : IO UInt32 := do
     Accept.runLemma cand.toName (trusted.map String.toName) oleans
   | ["protected", net, mod, olean] => Accept.runProtected net mod.toName olean
   | cmd@"probe" :: prot :: d :: rest | cmd@"probe-planned" :: prot :: d :: rest =>
-    let (nets, pairs) := rest.span (· != "--")
+    let (files, pairs) := rest.span (· != "--")
+    -- `--native=<library>` among the network files: the candidate's compiled code as machine code
+    let native := (files.find? (·.startsWith "--native=")).map fun (s : String) => "=".intercalate ((s.splitOn "=").drop 1)
+    let nets := files.filter (!·.startsWith "--native=")
     let modules := (pairs.drop 1).filterMap fun (s : String) => match s.splitOn "=" with
       | m :: f :: more => some (m, "=".intercalate (f :: more))
       | _ => none
     if nets.isEmpty || modules.isEmpty then
       IO.eprintln usage
       return 2
-    Accept.runProbe prot.toName d.toName (cmd == "probe-planned") nets modules
+    Accept.runProbe prot.toName d.toName (cmd == "probe-planned") nets modules native
   | _ =>
     IO.eprintln usage
     return 2

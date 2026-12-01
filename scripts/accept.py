@@ -199,7 +199,20 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # charged does not change, nor a receipt but for its times and the `workers` of its run step. One thing does:
 # the runs still have CHECK_TIMEOUT_S together (a preview's: PREVIEW_LAST_BITS_S), but going at once each
 # may use nearly all of it, so a proof whose runs did not fit before may be scored now.
-POLICY_VERSION = "open-lane-policy-v17"
+# v18 (1 December 2026): the candidate's part of a run as machine code. A run made "by compiled code" was half
+# interpreted: the library's operations were the runner's machine code, the candidate's checker Lean's
+# intermediate code, read by Lean's interpreter, which cost about 3.5 times the run (17.8 million operations
+# on rnn-2nd-argmax3-k1024-s0: 76 s, and 21 s with the checker as machine code). Lean writes a module's
+# compiled code as C when asked (compile_module asks now); native_library has the toolchain's C compiler make
+# one shared library of the candidate's modules and of the protected modules they import, in the box, and
+# `acceptcheck probe --native=<library>` loads it before it evaluates the checker. It is the same compiled
+# code (a candidate's module may not replace any: replacesCompiledCode), so the count and the bill are what
+# they were; the receipt's run step says which code ran (`code`) and what became of the library (`native`).
+# The interpreted run still decides: no library (a toolchain without a working C compiler, a module compiled
+# before this version), a library that cannot be loaded, or a native run that ends without a result, and the
+# runs are made interpreted. Only a native run out of time is not repeated. ACCEPT_NATIVE=0 turns it off.
+# What is trusted for a count grows by the C compiler, as it already was for the runner and the library.
+POLICY_VERSION = "open-lane-policy-v18"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
@@ -265,6 +278,8 @@ LAST_BITS_COPIES = 2
 LAST_BITS_KEEP = Fraction(os.environ.get("ACCEPT_LAST_BITS_KEEP", "9/10"))
 PREVIEW_LAST_BITS_S = int(os.environ.get("ACCEPT_PREVIEW_LAST_BITS_S", 120))  # the most a development preview gives the runs
 PROBE_WORKERS = int(os.environ.get("ACCEPT_PROBE_WORKERS", 0))  # the checker's runs at once; 0: one per core
+NATIVE = os.environ.get("ACCEPT_NATIVE", "1") != "0"  # the candidate's part of a run as machine code, when it can be built
+NATIVE_TIMEOUT_S = int(os.environ.get("ACCEPT_NATIVE_TIMEOUT_S", 600))  # the most the C compiler gets for one library
 GENERAL_KERNEL_BUDGET_MS = 120_000  # kernel time to replay the general layer
 
 
@@ -440,17 +455,19 @@ def python_executables() -> list[str]:
     return _both(paths)
 
 
-def seatbelt_profile(ws: Path, read: list[str], deny_read: list[str], execs: list[str], read_write: list[str]) -> str:
+def seatbelt_profile(ws: Path, read: list[str], deny_read: list[str], execs: list[str], read_write: list[str],
+                     fork: bool = False) -> str:
     """The sandbox-exec profile of one boxed command. Everything not named stays as macOS allows it (allow
     default), and the rules after it take that away; in a profile a later rule wins over an earlier one, so
     reading deny_read (the home folder, the work folder, the pipeline) is refused and then the paths the
     Landlock box may read (read) are allowed again. Writing: ws/out, ws/tmp and the devices only. Programs:
-    Python (which runs _boxrun.py) and the command only. No network, no other process, no signal to another."""
+    Python (which runs _boxrun.py) and the command only. No network, no other process, no signal to another.
+    fork: the command may start the other programs in execs (the toolchain's C compiler starts its linker)."""
     rules = [
         "(version 1)",
         "(allow default)",
         "(deny network*)",
-        "(deny process-fork)",
+        *([] if fork else ["(deny process-fork)"]),
         "(deny process-exec)",
         "(allow process-exec " + " ".join(f"(literal {_sb(p)})" for p in _both(execs)) + ")",
         "(deny signal)",
@@ -483,9 +500,10 @@ def box_setup(ws: Path) -> None:
 
 
 def run_boxed(ws: Path, cmd: list[str], env: dict, mode: str, timeout_s: float, read_extra: list[str],
-              job: str = "job", setup: bool = True) -> dict:
+              job: str = "job", setup: bool = True, tools: list[str] | None = None) -> dict:
     """Run cmd in the box rooted at ws (out/ and tmp/ writable). Returns rc, stdout, stderr, timed_out.
-    Commands that run at once in one box each name a `job` of their own, after one box_setup (setup=False)."""
+    Commands that run at once in one box each name a `job` of their own, after one box_setup (setup=False).
+    tools: programs the command may start (seatbelt names every program; the other boxes go by what is readable)."""
     with _box_lock:
         sys.path.insert(0, str(_repo))
         try:
@@ -509,7 +527,8 @@ def run_boxed(ws: Path, cmd: list[str], env: dict, mode: str, timeout_s: float, 
         # _boxrun.py locks itself in after Python has started)
         read = python_paths() + [p for p in SYSTEM_READ + DEVICE_READ if os.path.exists(p)] + [str(ws)] + read_extra
         deny = [str(Path.home()), str(_repo)] + ([str(_work)] if _work else [])
-        profile = seatbelt_profile(ws, read, deny, python_executables() + [cmd[0]], list(DEVICE_READ_WRITE))
+        profile = seatbelt_profile(ws, read, deny, python_executables() + [cmd[0]] + list(tools or []),
+                                   list(DEVICE_READ_WRITE), fork=bool(tools))
         argv = [SEATBELT, "-p", profile] + argv
     t0 = time.time()
     try:
@@ -554,6 +573,11 @@ def box_env(ws: Path, lean: Path, lp: list[str]) -> dict:
             "LANG": "C.UTF-8"}
 
 
+def c_file(ws: Path, module: str) -> Path:
+    """Where compile_module has Lean write the C of a module's compiled code."""
+    return ws / "out" / "c" / (module.replace(".", "/") + ".c")
+
+
 def compile_module(ws: Path, root: Path, module: str, src: Path, lean: Path, lp: list[str], mode: str,
                    timeout_s: float = COMPILE_TIMEOUT_S, kernel: bool = True) -> dict:
     """Compile one module whose source is src (module name relative to root) into ws/out. kernel=False skips
@@ -561,13 +585,14 @@ def compile_module(ws: Path, root: Path, module: str, src: Path, lean: Path, lp:
     every constant acceptcheck replays through the kernel afterwards, the check that counts."""
     out = ws / "out" / (module.replace(".", "/") + ".olean")
     out.parent.mkdir(parents=True, exist_ok=True)
+    c_file(ws, module).parent.mkdir(parents=True, exist_ok=True)
     env = box_env(ws, lean, lp)
     # Elaboration in one thread: with asynchronous elaboration (Lean's default) every theorem of a module is a
     # task, and a module of many theorems (an instance split into one decided fact per input) makes Lean start
     # threads whose stacks reserve more address space than any limit the box can set (64 GB was not enough for
     # 64 facts; the process reserved about 77 GB unlimited). Sequential elaboration builds the same constants.
     cmd = [str(lean), "-DElab.async=false"] + ([] if kernel else ["-Ddebug.skipKernelTC=true"]) + \
-        ["-R", str(root), "-o", str(out), str(src)]
+        ["-R", str(root), "-o", str(out), "-c", str(c_file(ws, module)), str(src)]  # -c: the C, for native_library
     res = run_boxed(ws, cmd, env, mode, timeout_s, [str(toolchain_root(lean)), str(LEAN_PROJECT)] + lp)
     res["module"] = module
     res["olean"] = str(out)
@@ -768,7 +793,8 @@ def build_protected(net_json: Path, claimed: int, work: Path, lean: Path, lp: li
         dws = parts_dir / dname
         dolean = dws / "out" / "Protected" / f"{dname}.olean"
         dstamp = dws / "compiled.json"
-        if not (dolean.exists() and dstamp.exists() and json.loads(dstamp.read_text()).get("source_sha256") == sha256_text(dsrc)):
+        if not (dolean.exists() and c_file(dws, f"Protected.{dname}").exists() and dstamp.exists()
+                and json.loads(dstamp.read_text()).get("source_sha256") == sha256_text(dsrc)):
             shutil.rmtree(dws, ignore_errors=True)
             compiled(dws, dname, dsrc)
             dstamp.write_text(json.dumps({"source_sha256": sha256_text(dsrc)}))
@@ -917,7 +943,7 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
                                  ws, env, mode, lean, lp_all, work)
             receipt["steps"].append({"step": "run", "rc": res["rc"], "seconds": res["seconds"],
                                      "timed_out": res["timed_out"], "status": res["status"],
-                                     "workers": res.get("workers")})
+                                     "workers": res.get("workers"), "code": res.get("code"), "native": res.get("native")})
             if res["status"] == "error":
                 raise Infra(f"acceptcheck probe failed: {res['reason']}")
             base = res.get("base") or {}  # the run on the network: known also when a later run, on a copy, was stopped
@@ -1118,13 +1144,118 @@ def probe_unfinished(out: dict, chk: dict, lines: list[dict], done: int, base: d
                        (chk["stdout"] + chk["stderr"])[-1500:])}
 
 
+INIT_DECL = re.compile(r"^lean_object\* (initialize_\w+)\(([^)]*)\);", re.M)
+INIT_DEF = re.compile(r"^LEAN_EXPORT lean_object\* (initialize_\w+)\(", re.M)
+
+
+def mangled_init(module: str) -> str:
+    """The name Lean's C gives the initializer of a module compiled outside a package, for a module name of
+    letters, digits and underscores (a protected module's)."""
+    return "initialize_" + "_".join(part.replace("_", "__") for part in module.split("."))
+
+
+def native_stubs(texts: list[str]) -> str:
+    """C for the initializers the given modules' C calls and none of them defines: those of the modules they
+    import. A library module's own initializer has run by then when the runner holds that module's code, and
+    there is nothing to set up when it does not, so each is an empty function. Hidden, so that Lean, which
+    looks a module's initializer up by name, does not take one for the module's own."""
+    defined, declared = set(), {}
+    for text in texts:
+        defined.update(INIT_DEF.findall(text))
+        for name, params in INIT_DECL.findall(text):
+            declared.setdefault(name, params)
+    lines = ["#include <lean/lean.h>"]
+    for name in sorted(set(declared) - defined):
+        lines.append(f'__attribute__((visibility("hidden"))) lean_object* {name}({declared[name]}) '
+                     "{ return lean_io_result_mk_ok(lean_box(0)); }")
+    return "\n".join(lines) + "\n"
+
+
+def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: dict, mode: str, lean: Path, work: Path,
+                   timeout_s: float) -> tuple[Path | None, str, float]:
+    """A shared library of the candidate's compiled code as machine code (policy v18), for `acceptcheck probe
+    --native`: (the library or None, what happened, seconds). Lean compiles a module to C on its way to the
+    code it interprets, and compile_module keeps that C; here the toolchain's own C compiler (leanc) turns the
+    C of the candidate's modules, and of the protected modules they import, into one library, in the box. The
+    library holds no code but theirs: the library's functions and Lean's are the runner's, found when it is
+    loaded. Nothing here may cost a proof its run: whatever goes wrong, the answer is None and the checker is
+    run interpreted, as before."""
+    t0 = time.time()
+    try:
+        texts: dict[str, str] = {}
+        for m, _ in modules:
+            if not c_file(ws, m).exists():
+                return None, f"no native library: {m} was compiled without its C (before policy v18)", 0.0
+            texts[m] = c_file(ws, m).read_text()
+        if not texts:
+            return None, "no native library: no module", 0.0
+        more = True
+        while more:  # the protected modules whose initializers the C calls: the network's, with its task and graph
+            more = False
+            called = {name for t in texts.values() for name, _ in INIT_DECL.findall(t)}
+            for pm in prot.get("modules") or []:
+                if pm in texts or mangled_init(pm) not in called:
+                    continue
+                dname = pm.split(".", 1)[1]
+                found = [f for f in (c_file(work / "protected" / "parts" / dname, pm),
+                                     Path(prot["lean_path_dir"]) / "c" / "Protected" / f"{dname}.c") if f.exists()]
+                if not found:
+                    return None, f"no native library: {pm} was compiled without its C", 0.0
+                texts[pm] = found[0].read_text()
+                more = True
+        flags = ["-c", "-O3", "-DNDEBUG", "-DLEAN_EXPORTING", "-fPIC"]
+        units = {**texts, "(initializers)": native_stubs(list(texts.values()))}
+        digest = {name: sha256_text(" ".join(flags) + "\n" + text)[:20] for name, text in units.items()}
+        ndir = ws / "out" / "native"
+        ndir.mkdir(parents=True, exist_ok=True)
+        lib = ndir / ("libchecker-" + sha256_text("\n".join(sorted(digest.values())))[:20] +
+                      (".dylib" if sys.platform == "darwin" else ".so"))
+        if lib.exists():
+            return lib, f"native library of {len(texts)} modules (built before)", 0.0
+        root = toolchain_root(lean)
+        leanc = root / "bin" / "leanc"
+        tools = sorted(str(f) for f in (root / "bin").iterdir() if f.is_file())
+        read = [str(root)]
+        box_setup(ws)
+
+        def left() -> float:
+            return max(1.0, timeout_s - (time.time() - t0))
+
+        def obj(name: str) -> Path:
+            o = ndir / f"{digest[name]}.o"
+            if not o.exists():
+                src = ndir / f"{digest[name]}.c"
+                src.write_text(units[name])
+                r = run_boxed(ws, [str(leanc)] + flags + [str(src), "-o", str(o)], env, mode, left(), read,
+                              job=f"job-cc-{digest[name]}", setup=False, tools=tools)
+                if r["timed_out"] or r["rc"] != 0 or not o.exists():
+                    o.unlink(missing_ok=True)
+                    raise RuntimeError(f"the C of {name} did not compile: " + (r["stderr"] or r["stdout"])[-300:])
+            return o
+
+        with ThreadPoolExecutor(max_workers=probe_workers(len(units))) as pool:
+            objs = list(pool.map(obj, sorted(units)))
+        # The library's own symbols apart, every symbol is the runner's and is looked up when the library is
+        # loaded (macOS: asked for by name; Linux: -z now, so that one the runner lacks stops the load, not a run)
+        link = [str(leanc), "-shared", "-o", str(lib)] + [str(o) for o in objs] + \
+            (["-Wl,-undefined,dynamic_lookup"] if sys.platform == "darwin" else ["-Wl,-z,now"])
+        r = run_boxed(ws, link, env, mode, left(), read, job="job-link", setup=False, tools=tools)
+        if r["timed_out"] or r["rc"] != 0 or not lib.exists():
+            lib.unlink(missing_ok=True)
+            raise RuntimeError("the library did not link: " + (r["stderr"] or r["stdout"])[-300:])
+        return lib, f"native library of {len(texts)} modules", round(time.time() - t0, 1)
+    except Exception as exc:  # noqa: BLE001 (see the docstring: the interpreted run is always there)
+        return None, f"no native library: {str(exc)[:400]}", round(time.time() - t0, 1)
+
+
 def last_bits_runs(checker: str, planned: bool, prot: dict, net_json: Path, modules: list[tuple[str, str]], ws: Path,
                    env: dict, mode: str, lean: Path, lp_all: list[str], work: Path,
                    timeout_s: float = CHECK_TIMEOUT_S) -> dict:
     """Run a compiled checker on the network and on its last-bits copies (`acceptcheck probe`), with the
     certificate and plan of the protected module. Each run is a process of its own, as many at once as
     probe_workers allows, and all of them have timeout_s together. Returns a dict with "status", "seconds",
-    "rc", "timed_out", "workers" and
+    "rc", "timed_out", "workers", "code" (native or interpreted: how the candidate's own code ran; native_library),
+    "native" (what became of the library) and
       ok          "base": {count, bill}, "counts": [(level, count)]; a run in which the checker fails counts 0
       replaced    "module", "by": a module of the candidate replaces compiled code or runs code when loaded
       uncompiled  "reason": the checker has no compiled code (noncomputable)
@@ -1138,13 +1269,31 @@ def last_bits_runs(checker: str, planned: bool, prot: dict, net_json: Path, modu
     tail = ["--"] + [f"{m}={o}" for m, o in modules]
     read = [str(toolchain_root(lean)), str(LEAN_PROJECT), str(net_json), str(files[0][1].parent)] + lp_all
     workers = probe_workers(len(nets))
+    t0 = time.time()
+    lib, note, native_s = native_library(modules, prot, ws, env, mode, lean, work, min(NATIVE_TIMEOUT_S, timeout_s)) \
+        if NATIVE else (None, "no native library: turned off (ACCEPT_NATIVE=0)", 0.0)
+    res = last_bits_runs_made(head + ([f"--native={lib}"] if lib else []), tail, nets, files, ws, env, mode,
+                              max(1.0, timeout_s - native_s), read, workers)
+    code = "native" if lib else "interpreted"
+    if lib and (res["status"] == "native_failed" or (res["status"] == "stopped" and not res["timed_out"])):
+        # the library could not be loaded, or a native run ended without a result: the interpreted run decides
+        note = f"{note}; run again interpreted, because: {str(res.get('reason'))[:300]}"
+        res = last_bits_runs_made(head, tail, nets, files, ws, env, mode, max(1.0, timeout_s - (time.time() - t0)),
+                                  read, workers)
+        code = "interpreted"
+    return {**res, "seconds": round(time.time() - t0, 1), "code": code, "native": note, "native_s": native_s}
+
+
+def last_bits_runs_made(head: list[str], tail: list[str], nets: list[Path], files: list[tuple[int, Path]], ws: Path,
+                        env: dict, mode: str, timeout_s: float, read: list[str], workers: int) -> dict:
+    """The runs of last_bits_runs, for one way of running the candidate's code (head names the library, if any)."""
     if workers > 1:
         return last_bits_runs_apart(head, tail, nets, files, ws, env, mode, timeout_s, read, workers)
     chk = run_boxed(ws, head + [str(f) for f in nets] + tail, env, mode, timeout_s, read)
     out = {"seconds": chk["seconds"], "rc": chk["rc"], "timed_out": chk["timed_out"], "workers": 1}
     lines = probe_lines(chk)
     last = lines[-1] if lines else {}
-    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") in ("replaced", "uncompiled", "untyped"):
+    if not chk["timed_out"] and chk["rc"] == 0 and last.get("status") in ("replaced", "uncompiled", "untyped", "native_failed"):
         return {**out, "status": last["status"], "module": last.get("module"), "by": last.get("by"),
                 "reason": last.get("reason")}
     runs = last.get("runs") or []
@@ -1180,7 +1329,7 @@ def last_bits_runs_apart(head: list[str], tail: list[str], nets: list[Path], fil
     parsed = [probe_lines(c) for c in chks]
     lasts = [p[-1] if p else {} for p in parsed]
     clean = [not c["timed_out"] and c["rc"] == 0 for c in chks]
-    if clean[0] and lasts[0].get("status") in ("replaced", "uncompiled", "untyped"):
+    if clean[0] and lasts[0].get("status") in ("replaced", "uncompiled", "untyped", "native_failed"):
         return {**out, "status": lasts[0]["status"], "module": lasts[0].get("module"), "by": lasts[0].get("by"),
                 "reason": lasts[0].get("reason")}
     results = [(l.get("runs") or [None])[0] if ok and l.get("status") == "ok" and len(l.get("runs") or []) == 1 else None
@@ -1277,7 +1426,8 @@ def last_bits(scored: dict, out: dict, count: int, prot: dict, net_json: Path, m
     res = last_bits_runs(scored["checker"], scored.get("plan") is not None, prot, net_json, modules, ws, env, mode,
                          lean, lp_all, work)
     receipt["steps"].append({"step": "last_bits", "rc": res["rc"], "seconds": res["seconds"],
-                             "timed_out": res["timed_out"], "status": res["status"], "workers": res.get("workers")})
+                             "timed_out": res["timed_out"], "status": res["status"], "workers": res.get("workers"),
+                             "code": res.get("code"), "native": res.get("native")})
     if res["status"] == "error":
         # the proof is verified and its scoring is not settled: the receipt must not read as scored
         receipt["scoring"] = {**out, "status": None, "reason": "the last-bits test could not be run", "bill": None,
