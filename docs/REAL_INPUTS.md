@@ -185,7 +185,20 @@ passes (16 cells on every copy down to 2^-8); axioms propext, Classical.choice, 
 `scripts/test_real_network.py`: the export (the bins, the table, the real task; the graph is the one
 `gen_real_network.py` wrote by hand), the protected modules, the worked example through the service (accepted;
 its count is the cells an independent float computation accepts; its bill is 154 a cell run; the last-bits
-test passes), a table that fails the test, a kernel instance (unsupported), the statement on tokens on a real
-network (rejected: with `scored.run compiled` the soundness theorem is the submission's theorem, and the
-reason shows the statement asked for), `sorry` (rejected), a lemma (accepted), the copies keep the table, and
-the development compile's account of the table.
+test passes), a planned checker (sound for every plan, run on its plan of first bins: the same 16 cells, billed
+for the cells of those bins alone), a table that fails the test, a kernel instance (unsupported), the statement
+on tokens on a real network (rejected: with `scored.run compiled` the soundness theorem is the submission's
+theorem, and the reason shows the statement asked for), `sorry` (rejected), a lemma (accepted), the copies
+keep the table, and the development compile's account of the table.
+
+## How far the rule for one cell reaches
+
+The rule bounds the network over a cell's box with intervals, one per hidden unit. Through a recurrent network
+the intervals widen at every step, independently of how narrow the box is. On ARC's 3-number network at 1,024
+bins it accepts 69% of all cells (200,000 drawn in a float computation of the rule, which agrees with Lean's on
+every cell tried). On ARC's 10-number network it accepts none: the mean width of a hidden unit's interval goes
+from 0.011 after the first step to 83 after the tenth, the logits' ranges to about 1,900, while the logits
+really move by about 0.6 within a cell (none of 194,255 drawn cells; none of the 1,020 cells the pipeline's dry
+start runs it on, in Lean). A bound that keeps each hidden unit's dependence on the ten numbers (affine
+arithmetic, with the usual relaxation of a ReLU that changes sign over the box) accepts 188 of 200 drawn cells,
+exactly those right at 258 points each; measured in floats, it is not in the library.

@@ -214,6 +214,91 @@ def test_the_statement_on_tokens_is_not_the_statement_on_real_inputs(work, tmp_p
     assert "CompactCheck.QuantileBounds" in asked and "CompactCheck.CellsBound n" in asked
 
 
+PLANNED = """import Protected.N_rnn2nd_real_tiny_k8_s0
+import CompactCheck.SpecReal
+import CompactCheck.CountedOps
+
+namespace Candidate.RnnRealTinyPlanned
+
+open CompactCheck Protected.N_rnn2nd_real_tiny_k8_s0
+
+def countCells (I : Interp) (g : Graph) (task : RTask) : List Input → I.M I.N
+  | [] => pure I.nzero
+  | x :: xs => do
+    let ok ← I.rcell g task x
+    let n ← countCells I g task xs
+    pure (I.nadd (I.countB ok) n)
+
+/-- The cells whose first bin the plan lists. -/
+def chosen (p : List Nat) : List Input := (allInputs task.space).filter fun c => p.contains (c.headD 0)
+
+/-- The planned checker: the cells the plan chooses. -/
+def D : List Nat → Checker := fun p I => countCells I graph task (chosen p)
+
+open Classical in
+theorem countCells_le (env : Env) : ∀ (xs : List Input) (c : Cost) (n : Nat) (c' : Cost),
+    (countCells Interp.counting graph task xs).run env c = some (n, c') →
+    n ≤ xs.countP (fun x => decide (CellRight graph env.weights task x))
+  | [], c, n, c', h => by
+    simp only [countCells, CostM.run_pure, Option.some.injEq, Prod.mk.injEq] at h
+    omega
+  | x :: xs, c, n, c', h => by
+    simp only [countCells, CostM.run_bind] at h
+    split at h
+    · rename_i ok c1 hs
+      split at h
+      · rename_i m c2 hm
+        have ih := countCells_le env xs c1 m c2 hm
+        rw [List.countP_cons]
+        simp only [CostM.run_pure, Option.some.injEq, Prod.mk.injEq] at h
+        cases ok with
+        | false => simp only [Bool.cond_false, Nat.add_eq] at h; omega
+        | true =>
+          have hc : CellRight graph env.weights task x := CostM.rcell_cellRight hs
+          simp only [Bool.cond_true, Nat.add_eq] at h
+          simp only [hc, decide_true, ite_true]
+          omega
+      · cases h
+    · cases h
+
+/-- Sound for every plan and every weights with a right table. -/
+theorem D_sound : ∀ (p : List Nat) (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost),
+    QuantileBounds task.bins w →
+    CostM.exec (D p Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task := by
+  intro p w c n cost hq h
+  apply cellsBound_of_le hq
+  unfold numCellsRight
+  rw [CostM.exec, D] at h
+  exact Nat.le_trans (countCells_le ⟨w, c⟩ (chosen p) [] n cost h) List.filter_sublist.countP_le
+
+end Candidate.RnnRealTinyPlanned
+"""
+
+
+def test_a_planned_checker_on_a_real_network_is_sound_for_every_plan_and_run_on_its_plan(work, tmp_path):
+    """The planned statement on real inputs (soundTypeRealPlanned): soundness for every plan and every weights
+    with a right table. The plan lists first bins, [2, 3, 4, 5], which hold every cell the rule accepts: the
+    compiled run counts all 16 and is billed for the cells of those first bins that the rule runs on."""
+    net = export(TINY, TINY_NET, tmp_path / "tiny.json")
+    verdicts = float_verdicts(net)
+    plan = [2, 3, 4, 5]
+    assert all(c[0] in plan for c, (v, _) in verdicts.items() if v is True)
+    run = sum(1 for c, (v, _) in verdicts.items() if c[0] in plan and v is not None)
+    d = tmp_path / "real-planned"
+    (d / "Candidate").mkdir(parents=True)
+    (d / "Candidate" / "RnnRealTinyPlanned.lean").write_text(PLANNED)
+    (d / "manifest.json").write_text(json.dumps({
+        "schema": "open-lane-candidate-v1", "candidate_id": "real-planned", "model": TINY, "network": TINY_NET,
+        "modules": ["Candidate/RnnRealTinyPlanned.lean"],
+        "scored": {"run": "compiled", "checker": "Candidate.RnnRealTinyPlanned.D",
+                   "sound": "Candidate.RnnRealTinyPlanned.D_sound", "certificate": [], "plan": plan}}))
+    r = submit(d, work)
+    assert r["status"] == "accepted", r["reason"]
+    assert r["certified_count"] == 16 and r["scoring"]["status"] == "scored", r["scoring"]
+    assert r["scoring"]["bill"] == run * LEAF and run < 120
+    assert r["scoring"]["last_bits"]["passed"] is True
+
+
 def test_an_unproved_soundness_is_rejected(work, tmp_path):
     src = SOURCE.replace("""  intro w c n cost hq h
   apply cellsBound_of_le hq""", """  intro w c n cost hq h
