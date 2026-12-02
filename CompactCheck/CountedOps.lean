@@ -195,12 +195,14 @@ structure Interp : Type 1 where
       a box without a constant label. One call with all of a proof's token_interval leaves pays cost-v3's
       price; each further call pays for its rows again. Allowed only in the maximum-knowledge condition. -/
   gtokenIntervals : Graph → Task → List Box → M (List B)
-  /-- The rule for one cell of a network on real inputs (`Normal.lean`: one bin per position): the general
-      checker's interval arithmetic from the cell's box, which it takes from the table of cut-point bounds
-      in the weights, and the margin test for the cell's label; charged as cost-v3 charges an interval leaf
-      of a general network (`CostM.rcell`, `CellRuleDef.lean`; its soundness is `CostM.rcell_correct`). To
-      such a network it is what `gsingle` is to a network on tokens: the rule for one unit of the count.
-      `false` for a cell with an end bin or without one label. -/
+  /-- The rule for one cell of a network on real inputs (one bin per position): it bounds every operation of
+      the network over the cell's box, which it takes from the table of cut-point bounds in the weights, and
+      answers `true` when the lower bound of the label's logit is above the upper bound of every other
+      logit, the cell's label being the one that every input of the cell has. Charged twice the single
+      rule's price of each operation (a lower and an upper bound) and the final comparison (`CostM.rcell`,
+      `CellRuleDef.lean`; its soundness is `CostM.rcell_correct`). To such a network it is what `gsingle`
+      is to a network on tokens: the rule for one unit of the count. `false`, at no charge, for a cell with
+      an end bin or whose inputs do not all have one label. -/
   rcell : Graph → RTask → List Nat → M B
 
 instance instMonadInterp (I : Interp) : Monad I.M := I.monad

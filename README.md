@@ -72,9 +72,13 @@ network built from these operations works, at any size:
 - `relu` (policy v16)
 
 That covers linear models and attention-only transformers, our xorformer, and recurrent networks with ReLU
-(ARC's AlgZoo networks for the second-largest of 3 numbers, read on a grid of values). Inputs are short token
+(ARC's AlgZoo networks for the second-largest of 3 or 10 numbers). Inputs are short token
 sequences over a small vocabulary, $`X = \{0, \dots, V-1\}^k`$, and the tasks are max, min, majority and
 the second-largest (its position, ties broken by position).
+
+A network can also read real numbers, each from the standard normal distribution (policy v20). A proof then
+counts cells, one bin per position of bins of equal probability, and a count $`n`$ of $`C`$ cells claims
+$`n / C \le P(\text{right})`$: [docs/REAL_INPUTS.md](docs/REAL_INPUTS.md).
 
 To cover fully realistic models we will have to add GELU, LayerNorm (which needs square roots and division),
 and tasks beyond the four built in. Each new operation needs its meaning in the
@@ -431,6 +435,10 @@ out.update(status="scored", bill=scored["claimed_bill"], length=scored["claimed_
 
     # tests of the service (the agent repo next to this one, or COMPACT_PROOF_REPO)
     python3 -m pytest scripts/test_accept.py
+    python3 -m pytest scripts/test_real_inputs.py scripts/test_real_network.py   # networks on real inputs
+
+Networks on real inputs need Mathlib's measure theory: `lake exe cache get` fetches it, or
+`lake build CompactCheck.SpecReal` builds it.
 
 The scripts need the agent's Python environment (numpy, torch). More commands are in
 [docs/RULES.md](docs/RULES.md).
@@ -445,4 +453,4 @@ The scripts need the agent's Python environment (numpy, torch). More commands ar
 | `scripts/` | the exporter, the open-lane service, comparisons with Python, tests |
 | `accept/` | the allowlists of the counted language |
 | `examples/open_lane/` | open-lane candidates, from brute force to the agent's proofs |
-| `docs/` | the details: [RULES.md](docs/RULES.md), [OPEN_LANE.md](docs/OPEN_LANE.md), [COUNTED.md](docs/COUNTED.md) |
+| `docs/` | the details: [RULES.md](docs/RULES.md), [OPEN_LANE.md](docs/OPEN_LANE.md), [COUNTED.md](docs/COUNTED.md), [REAL_INPUTS.md](docs/REAL_INPUTS.md) |

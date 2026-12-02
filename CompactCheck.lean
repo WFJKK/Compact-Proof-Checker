@@ -57,5 +57,6 @@ import CompactCheck.GeneralReal
 import CompactCheck.CellRuleDef
 import CompactCheck.CellRule
 import CompactCheck.CellCount
+import CompactCheck.QuantileTest
 import CompactCheck.Normal
 import CompactCheck.SpecReal

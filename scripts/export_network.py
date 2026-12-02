@@ -18,6 +18,14 @@ Python pipeline trains and checks. It therefore only writes down:
 * the task, by name, after checking that the model folder's task.label
   agrees with the Lean task of that name on every input.
 
+A network on real inputs (the model folder's task.py ENCODING "real", policy v20) reads one real number per
+position, each from the standard normal distribution; its input space is that of cells, one bin per position
+(docs/REAL_INPUTS.md). Its file has `"inputs": "real"` and `"bins"`, the number of bins a position is cut into;
+the graph is traced on numbers, shape [1, positions, 1], and its `values` is 1; the weights include the table of
+cut-point bounds, `bin_lo` and `bin_hi` (bins - 1 entries each), which the forward pass does not read; and the
+task is a real task (`second_argmax_real`, TaskRealDef.lean), checked against the folder's label on drawn real
+numbers, half of them with ties. A table is written as the zoo holds it: Lean's test decides whether it is right.
+
 In a general graph, sizes, indices and dimensions are numbers, not tensors:
 `x.shape[0]` and the like. The exporter computes them on one input (batch
 1) and writes the numbers. A number used as a tensor (`scores * 0.125`)
@@ -96,6 +104,40 @@ def input_chunks(space: list[int]):
         yield np.stack([rng.integers(0, t, size=DRAWN_BLOCK) for t in tops], axis=1).astype(np.int64)
 
 
+# The real tasks Lean knows (CompactCheck/TaskRealDef.lean, rtaskByName), as numpy functions of a (batch,
+# positions) array of real numbers. second_argmax_real is secondArgmaxRealLabel: ties broken by position, as
+# second_argmax breaks them on tokens.
+LEAN_REAL_TASKS = {"second_argmax_real": second_argmax}
+REAL_BLOCKS, REAL_BLOCK = 16, 1 << 16  # real inputs drawn to find the task, in blocks
+TABLE = ("bin_lo", "bin_hi")  # the weights that hold the table of cut-point bounds of a network on real inputs
+
+
+def real_input_chunks(positions: int):
+    """The real inputs a real task is found on, a block at a time, drawn with a fixed seed: half from the standard
+    normal distribution, and half from -1, 0 and 1, where ties are common, since it is on ties that labels can
+    differ in their details."""
+    rng = np.random.default_rng(0)
+    for block in range(REAL_BLOCKS):
+        if block % 2 == 0:
+            yield rng.standard_normal((REAL_BLOCK, positions))
+        else:
+            yield rng.integers(-1, 2, size=(REAL_BLOCK, positions)).astype(np.float64)
+
+
+def find_real_task(task_module, sizes: dict, positions: int) -> str:
+    """The real task that agrees with the model folder's label on every drawn real input (real_input_chunks). The
+    Lean task is what a proof is about; the folder's label is trusted to be it beyond the drawn inputs."""
+    left = dict(LEAN_REAL_TASKS)
+    for x in real_input_chunks(positions):
+        labels = np.asarray(task_module.label(x, sizes), dtype=np.int64)
+        left = {name: fn for name, fn in left.items() if np.array_equal(fn(x), labels)}
+        if not left:
+            break
+    if left:
+        return next(iter(left))
+    raise ExportError(f"the task's labels on real inputs match no real task the Lean checker knows ({', '.join(LEAN_REAL_TASKS)})")
+
+
 def find_task(task_module, sizes: dict, space: list[int]) -> str:
     """The Lean task that agrees with the model folder's label on every input (on a space too large to list:
     on every drawn input, see input_chunks; the Lean task is then what a proof is about, and the folder's label
@@ -169,9 +211,10 @@ def _plain(v):
     return v
 
 
-def batch1_values(module, space: list[int]) -> dict:
+def batch1_values(module, space: list[int], real: bool = False) -> dict:
     """The value of every traced operation on one input (batch 1): tensors,
-    and the sizes, indices and dimensions they are made of."""
+    and the sizes, indices and dimensions they are made of. The input is one-hot
+    tokens, or with `real` one number per position (shape [1, positions, 1])."""
     import torch
     import torch.fx
 
@@ -184,8 +227,11 @@ def batch1_values(module, space: list[int]) -> dict:
             return values[n.name]
 
     dtype = next(iter(module.parameters()), torch.zeros(())).dtype
-    x = torch.zeros(1, len(space), space[0], dtype=dtype)
-    x[0, :, 0] = 1
+    if real:
+        x = torch.zeros(1, len(space), 1, dtype=dtype)
+    else:
+        x = torch.zeros(1, len(space), space[0], dtype=dtype)
+        x[0, :, 0] = 1
     with torch.no_grad():
         Recorder(gm).run(x)
     return values
@@ -218,9 +264,11 @@ def index_items(idx, shape: list[int]) -> list:
     return out
 
 
-def export_general_graph(graph, values: dict, space: list[int], Exact) -> tuple[dict, list[dict]]:
+def export_general_graph(graph, values: dict, space: list[int], Exact, real: bool = False) -> tuple[dict, list[dict]]:
     """The traced graph of a general network, with arguments as positions, and
-    the weights of shape [] for the numbers it uses as tensors."""
+    the weights of shape [] for the numbers it uses as tensors. With `real`, the
+    graph of a network on real inputs: its input has one number per position,
+    so its `values` is 1."""
     import torch
 
     from core.check.general import _dim
@@ -339,7 +387,8 @@ def export_general_graph(graph, values: dict, space: list[int], Exact) -> tuple[
         index[n.name] = len(nodes) - 1
     if graph.output not in index:
         raise ExportError("the output is not a tensor")
-    return ({"positions": len(space), "values": space[0], "nodes": nodes, "output": index[graph.output]}, consts)
+    return ({"positions": len(space), "values": 1 if real else space[0], "nodes": nodes, "output": index[graph.output]},
+            consts)
 
 
 def export_general_weights(graph, weights: dict, Exact) -> list[dict]:
@@ -355,6 +404,43 @@ def export_general_weights(graph, weights: dict, Exact) -> list[dict]:
     return out
 
 
+def export_real(folder, entry: dict, network_id: str, weights: dict, module, Exact) -> dict:
+    """The file of a network on real inputs (the module docstring): the general graph traced on numbers, its
+    weights and the table of cut-point bounds, and the real task."""
+    from core.check.general import build_general_graph
+    from core.check.trace import UnsupportedOp
+
+    setting = entry["setting"]
+    space = folder.input_space(setting)
+    if len(set(space)) != 1 or space[0] < 2:
+        raise ExportError("a network on real inputs cuts every position into the same number of bins, at least 2")
+    bins = space[0]
+    try:
+        general = build_general_graph(module)
+    except UnsupportedOp as exc:
+        raise ExportError(f"the Python checker cannot trace this network ({exc})") from exc
+    lean_graph, consts = export_general_graph(general, batch1_values(module, space, real=True), space, Exact, real=True)
+    # every parameter of the module is exported (export_general_weights), the table among them: the module holds
+    # it, and its forward pass does not read it
+    lean_weights = export_general_weights(general, weights, Exact) + consts
+    for name in TABLE:
+        if any(n.kind == "param" and n.target == name for n in general.nodes):
+            raise ExportError(f"the forward pass reads {name}, which is the table of cut points, not a weight of the network")
+        if not any(w["name"] == name and w["shape"] == [bins - 1] for w in lean_weights):
+            raise ExportError(f"a network on real inputs holds the table of cut-point bounds {name}, {bins - 1} numbers")
+    return {
+        "format": FORMAT,
+        "model": folder.name,
+        "network": network_id,
+        "inputs": "real",
+        "bins": bins,
+        "task": find_real_task(folder.task, folder.sizes(setting), len(space)),
+        "general": True,
+        "graph": lean_graph,
+        "weights": lean_weights,
+    }
+
+
 def export(repo: Path, model: str, network_id: str) -> dict:
     sys.path.insert(0, str(repo))
     from core.check.arith import Exact
@@ -368,6 +454,8 @@ def export(repo: Path, model: str, network_id: str) -> dict:
     space = folder.input_space(setting)
     weights = load_weights(folder, network_id)  # checks the manifest hash; refuses held-out networks
     module = folder.build(setting)
+    if getattr(folder.task, "ENCODING", "one_hot") == "real":
+        return export_real(folder, entry, network_id, weights, module, Exact)
     try:  # as core.check.trace.build_any
         graph = build_graph(module)
     except UnsupportedOp:
@@ -406,7 +494,8 @@ def main() -> None:
     except ExportError as exc:
         sys.exit(f"export_network: {exc}")
     args.out.write_text(json.dumps(data))
-    print(f"wrote {args.out} ({data['task']}, {len(data['graph']['nodes'])} operations)")
+    real = f", real inputs in {data['bins']} bins" if data.get("inputs") == "real" else ""
+    print(f"wrote {args.out} ({data['task']}, {len(data['graph']['nodes'])} operations{real})")
 
 
 if __name__ == "__main__":

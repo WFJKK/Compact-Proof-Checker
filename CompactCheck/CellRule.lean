@@ -14,12 +14,13 @@ the supplied rule for one unit of the count.
 The cut points between the bins are not rational; the weights hold rational bounds of them (`bin_lo`,
 `bin_hi`: entry `j - 1` bounds cut point `j`). The rule takes the box that holds the cell whatever the cut
 points are within those bounds (position `p` between the lower bound of cut point `c[p]` and the upper
-bound of cut point `c[p] + 1`), runs the general checker's interval arithmetic from that box (`realBox`) and
-applies the margin test for the cell's label. It answers `false` for a cell with an end bin (those are not
-bounded), and for a cell whose inputs do not all have one label.
+bound of cut point `c[p] + 1`), bounds every operation of the network over that box (`realBox`, the
+general checker's bounds with an input of bounds) and applies the margin test for the cell's label. It
+answers `false` for a cell with an end bin (those are not bounded), and for a cell whose inputs do not all
+have one label.
 
-It is charged what cost-v3 charges an interval leaf of a general network: twice the single leaf's price
-per operation, and the final comparison.
+It is charged twice the single rule's price of each operation (a lower and an upper bound) and the final
+comparison.
 
 `realCell_correct`: a cell the rule accepts has every input answered correctly, for every choice of cut
 points within the table's bounds, in increasing order. With `Normal.cells_le_measure` that is the count.
@@ -110,7 +111,7 @@ theorem rcell_correct {g : Graph} {task : RTask} {c : List Nat} {env : Env} {cst
   have h' : (match dweights env.weights, binTables env.weights with
       | some dw, some t =>
         match realCellRun g dw task t.1 t.2 c with
-        | some (b, k) => some (b, cst.add "interval" k)
+        | some (b, k) => some (b, cst.add "cell" k)
         | none => none
       | _, _ => none) = some (true, cst') := h
   cases hdw : dweights env.weights with

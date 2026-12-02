@@ -222,9 +222,14 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # equal probability and the theorem that a count of cells bounds the probability of a correct answer
 # (Normal.lean, SpecReal.lean), the test of a table of cut-point bounds (NormalTable.lean), and the rule for
 # one cell, `Interp.rcell` (CellRuleDef.lean, CellRule.lean), which with the real tasks' data is on the
-# allowlist. No command of the service reads a real network yet: the export, the protected modules and the
-# statement asked of a checker on one are the second part. Nothing changes for a network on tokens but the
-# digests (the interface has one more operation).
+# allowlist. Second part (2 December 2026): the service reads real networks. export_network.py writes one
+# (`"inputs": "real"`, its bins, the graph traced on numbers, the table among the weights, a real task) and
+# make_protected.py its modules, with the target `CellsBound claimedCount graph weights task`; `acceptcheck
+# protected` also tests the table, compiled, on the protected weights (quantileBoundsOk, QuantileTest.lean), and
+# asks a checker on such a network for soundness under that table (`∀ w c n cost, QuantileBounds task.bins w → ...
+# → CellsBound n graph w task`). A scored proof on one is run compiled (scored.run compiled; a kernel instance is
+# unsupported) and its count is accepted only when the table passed. The last-bits copies leave the table as it
+# is. Nothing changes for a network on tokens but the digests.
 POLICY_VERSION = "open-lane-policy-v20"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
@@ -788,7 +793,8 @@ def build_protected(net_json: Path, claimed: int, work: Path, lean: Path, lp: li
     # the stamp is of every module's source: the folder is rebuilt when any of them changes
     key = sha256_text("\n".join(text for _, text in parts))
     if olean.exists() and stamp.exists() and json.loads(stamp.read_text()).get("source_sha256") == key:
-        return {**out, "cached": True, "domain": json.loads(stamp.read_text())["domain"]}
+        st = json.loads(stamp.read_text())
+        return {**out, "cached": True, "domain": st["domain"], **{k: st[k] for k in REAL_KEYS if k in st}}
 
     def compiled(dws: Path, dname: str, dsrc: str) -> None:
         srcp = dws / "Protected" / f"{dname}.lean"
@@ -828,8 +834,20 @@ def build_protected(net_json: Path, claimed: int, work: Path, lean: Path, lp: li
     last = last_json(chk["stdout"])
     if chk["rc"] != 0 or not last or last.get("status") != "ok":
         raise Infra(f"the protected module does not match the network file: {last or chk['stderr'][-800:]}")
-    stamp.write_text(json.dumps({"source_sha256": key, "domain": last["domain"], "network": last["network"]}))
-    return {**out, "cached": False, "domain": last["domain"]}
+    real = {k: last[k] for k in REAL_KEYS if k in last}  # a network on real inputs: its cells and its table's test
+    stamp.write_text(json.dumps({"source_sha256": key, "domain": last["domain"], "network": last["network"], **real}))
+    return {**out, "cached": False, "domain": last["domain"], **real}
+
+
+# what `acceptcheck protected` says of a network on real inputs (policy v20): its input shape, and whether the
+# table of cut-point bounds in its weights passes the test (quantileBoundsOk), run compiled on the very weights
+# the protected module defines; True there is what makes `QuantileBounds task.bins weights` hold for the network
+REAL_KEYS = ("inputs", "positions", "bins", "table")
+REAL_KERNEL = ("a network on real inputs is scored with its checker run by the service (scored.run compiled): the "
+               "soundness statement takes the table of cut-point bounds as a hypothesis, and the service tests the "
+               "table compiled, as it runs the checker")
+REAL_TABLE = ("the network's table of cut-point bounds (its weights bin_lo and bin_hi) fails the test quantileBoundsOk, "
+              "so a count of cells on it would bound nothing")
 
 
 def last_json(text: str) -> dict | None:
@@ -885,7 +903,14 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
                                scored["certificate"] if scored else None, scored.get("plan") if scored else None)
         receipt["domain_size"] = prot["domain"]
         receipt["steps"].append({"step": "protected", "module": prot["module"], "network_module": prot["network_module"],
-                                 "cached": prot["cached"]})
+                                 "cached": prot["cached"], **({"table": prot["table"]} if prot.get("inputs") else {})})
+        if prot.get("inputs") == "real":
+            # a count is of cells (docs/REAL_INPUTS.md): domain_size is bins ^ positions
+            receipt.update(inputs="real", bins=prot["bins"])
+            if scored and run != "compiled":
+                raise Unsupported(REAL_KERNEL)
+            if run == "compiled" and not prot["table"]:
+                raise Reject(REAL_TABLE)
         deps = {m: check_imports(p.read_text(), m, set(modules), prot["modules"]) for m, p in modules.items()}
         order = order_modules(deps)
         # the workspace
@@ -1081,11 +1106,15 @@ def last_bits_copy(net: dict, level: int, i: int) -> dict:
     """Copy `i` of a network file at a level: every nonzero parameter moved by about 2^-level of itself, at least
     one unit of its tensor's last place, up or down (by a generator seeded with the network, the level and i, so
     the copies of a network are the same on every machine). Zeros stay zeros, and the exporter's `#const`
-    tensors stay: they are constants of the model's code, not parameters. Nothing here knows the architecture."""
+    tensors stay: they are constants of the model's code, not parameters. So does the table of cut-point bounds
+    of a network on real inputs. Nothing here knows the architecture."""
     out = json.loads(json.dumps(net))
     rng = random.Random(int(hashlib.sha256(f"last-bits|{net['network']}|{level}|{i}".encode()).hexdigest(), 16))
+    # the table of cut-point bounds of a network on real inputs is the same for every network with that many
+    # bins, not a parameter of this one: it stays, as the `#const` tensors do (and a copy keeps a right table)
+    keep = ("bin_lo", "bin_hi") if net.get("inputs") == "real" else ()
     for w in out["weights"]:
-        if not w["name"].startswith("#const"):
+        if not w["name"].startswith("#const") and w["name"] not in keep:
             w["ints"] = [m if m == 0 else m + rng.choice((-1, 1)) * max(1, abs(m) >> level) for m in w["ints"]]
     return out
 
@@ -1652,7 +1681,8 @@ def compile_for_development(ws: Path, rel: str, repo: Path, model: str, network:
     ok = res["rc"] == 0 and not res["timed_out"]
     out = {"ok": ok, "timed_out": res["timed_out"], "module": module,
            "protected_module": prot["module"], "network_module": prot["network_module"],
-           "protected_modules": prot["modules"], "messages": text, "seconds": round(res["seconds"], 1)}
+           "protected_modules": prot["modules"], "messages": text, "seconds": round(res["seconds"], 1),
+           **({"inputs": "real", "bins": prot["bins"], "table": prot["table"]} if prot.get("inputs") == "real" else {})}
     if checker and ok:
         try:
             out["scoring_preview"] = scoring_preview(ws, module, checker, prot, net_json, lean, lp, mode, plan,

@@ -1,5 +1,6 @@
 import CompactCheck.Normal
 import CompactCheck.CellCount
+import CompactCheck.QuantileTest
 
 /-!
 # The spec for real inputs: the probability of a correct answer
@@ -26,21 +27,14 @@ are measurable, so it is a bound for a measurable set of correctly answered inpu
 
 Not part of the spec: the cut points are known to a checker through a table of rational bounds in the
 weights (`bin_lo`, `bin_hi`). `QuantileBounds` says the table is right; a theorem about a checker assumes
-it, and the test `quantileBoundsOk`, in exact arithmetic, establishes it for the weights at hand
-(`quantileBounds_of_ok`).
+it, and the test `quantileBoundsOk` (QuantileTest.lean), in exact arithmetic, establishes it for the weights
+at hand (`quantileBounds_of_ok`).
 -/
 
 namespace CompactCheck
 
 open MeasureTheory CompactCheck.Normal
 open scoped ENNReal
-
-/-- The test that the weights hold a right table of bounds of the cut points of `K` bins
-    (`Normal.tableOk`, on the tensors `bin_lo` and `bin_hi`). -/
-def quantileBoundsOk (K : ℕ) (w : Weights ℚ) : Bool :=
-  match binTables w with
-  | some t => tableOk K t.1 t.2
-  | none => false
 
 noncomputable section
 

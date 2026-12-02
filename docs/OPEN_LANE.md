@@ -84,6 +84,13 @@ networks"); `attn_max2_tiny_tokens`, the same network certified by 15 token_inte
 the maximum-knowledge condition's `gtokenIntervals`, one kernel-decided fact per leaf (docs/COUNTED.md, "The
 token_interval rule").
 
+## Networks on real inputs
+
+A network whose file says `"inputs": "real"` (policy v20) has a real task and a claim about cells: its
+protected target is `CellsBound claimedCount graph weights task`, the protected check also tests the table of
+cut-point bounds in its weights, and a scored checker on it is asked for soundness under that table and run
+compiled. docs/REAL_INPUTS.md has the details.
+
 ## Kinds of submission
 
 A manifest is a performance claim by default (a proof of `Target`); `"kind": "auxiliary"` submits a lemma

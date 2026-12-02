@@ -1,9 +1,9 @@
-# Networks on real inputs (policy v20, first part, 1 December 2026)
+# Networks on real inputs (policy v20: the library 1 December, the service 2 December 2026)
 
 A network on tokens has a finite input space, and a proof bounds the number of inputs it answers correctly.
 A network on real numbers has none. This page says what a proof bounds there, how a count still does the
-work, and what is built. The first part is the library: definitions, theorems, the supplied rule. No command
-of the service reads a real network yet (the last section).
+work, and what is built: the library (definitions, theorems, the supplied rule) and the service's path for
+such a network (the section "Through the service").
 
 ## The claim
 
@@ -102,6 +102,7 @@ correctly answered inputs to be measurable: every bound goes through cells, whic
 | `CorrectReal.lean` | `CorrectAt` (spec) | real numbers |
 | `GeneralRealDef.lean`, `GeneralReal.lean` | the box rule and its soundness | as the general checker |
 | `CellRuleDef.lean`, `CellRule.lean` | the cell rule, its charge, `CostM.rcell`; its soundness | as above |
+| `QuantileTest.lean` | `quantileBoundsOk`, the table test on a network's weights | rationals only |
 | `CellCount.lean` | `CellRight`, `numCellsRight`, cells as lists and as functions | finite sets |
 | `SpecReal.lean` | `probCorrect`, `CellsBound`, `QuantileBounds`, `cellsBound_of_le` | measure theory |
 
@@ -126,14 +127,65 @@ each of 300 sample cells is that of an independent float computation (197 accept
 run, which is cost-v3's interval leaf by hand, and the example's soundness theorem compiles on the three
 axioms.
 
-## What is not built yet (the second part)
+## Through the service (second part, 2 December 2026)
 
-- The export of a real network (`export_network.py`: the trace on an input of shape `[1, positions, 1]`, the
-  table among the weights, the task by name) and the reader (`Json.lean`).
-- The protected modules of a real network and its target, `CellsBound claimedCount graph weights task`.
-- `acceptcheck`: the soundness statement above, the table test on the network as part of the run, the
-  comparison of the task.
-- `accept.py`: the path of a real network through all of it; tests through the service.
-- One kernel `decide` over a whole table of 1,024 bins runs out of memory. The compiled test takes 2.5 s.
-  For the kernel's way, a module of one decided fact per entry (as instances are split elsewhere).
-- The pipeline: a model folder for a real network, the estimate of the probability by sampling, the prompt.
+A model folder of the pipeline whose task.py says `ENCODING = "real"` is a network on real inputs. Its module
+reads one number per position; its weights hold the table of cut-point bounds as parameters the forward pass
+does not read; its input space is the cells (core/inputs.py there).
+
+- **Export** (`export_network.py`). The file says `"inputs": "real"` and `"bins"`. The graph is traced on an
+  input of shape `[1, positions, 1]` and its `values` is 1. Every parameter is exported, the table among them,
+  and the export refuses a forward pass that reads the table. The task is a real task (`second_argmax_real`),
+  checked against the folder's label on drawn real numbers, half of them with ties. `Json.lean` reads such a
+  file with `parseRealNetwork` (and `parseNetwork` refuses it).
+- **Protected modules** (`make_protected.py`). `def task : RTask := secondArgmaxRealTask positions bins`, and
+  the claim's target `CellsBound claimedCount graph weights task`. Both modules import `CompactCheck.SpecReal`.
+  The domain is `bins ^ positions` cells.
+- **The protected check** (`acceptcheck protected`). The module's graph, weights and real task are compared
+  with the file's, and the table test `quantileBoundsOk task.bins weights` (QuantileTest.lean) is run,
+  compiled, on the module's own weights. Its verdict is in the output (`"table"`) and in the receipt's
+  protected step. `true` there is what makes `QuantileBounds task.bins weights` hold for the network
+  (`quantileBounds_of_ok`).
+- **The statement asked of a checker** (`soundStatement` in AcceptMain.lean, chosen by the type of the
+  protected `task`):
+
+      ∀ w c n cost, QuantileBounds task.bins w →
+        CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task
+
+  and the same for every plan for a planned checker. `QuantileBounds` and `CellsBound` are named, not imported:
+  the service's program does without the measure theory.
+- **The run.** A scored proof on such a network is run compiled (`scored.run compiled`); one with a kernel
+  instance is unsupported. Its count is accepted only when the table passed; otherwise the submission is
+  rejected (`REAL_TABLE`). The count is the run's, as on tokens, and it bounds the probability by the
+  soundness theorem and the table.
+- **The last-bits copies** leave the table as it is: it is the same for every network with that many bins,
+  not a parameter of this one.
+- **What is charged.** E counts every weight, the table included (2 x 1,023 numbers at 1,024 bins), as it
+  counted the grid's values. The rule for one cell is charged, in the category `cell`, twice the single
+  rule's price of each operation and the final comparison (154 on 3 numbers and 4 units, 5,865 on 10 numbers
+  and 16 units), and nothing for a cell it refuses without a run.
+
+The receipt of a submission on such a network carries `"inputs": "real"` and `"bins"`, and its `domain_size` is
+the number of cells.
+
+Kept as before: one kernel `decide` over a whole table of 1,024 bins runs out of memory, so a proof whose
+instance the kernel checks would need the table's test split into one decided fact per entry. The service
+does not offer that way: the compiled test takes about 2.5 s.
+
+## The worked example on a network on real inputs and the tests
+
+`examples/open_lane/rnn_real_tiny_run` is the example a run on real inputs is shown: the pipeline's
+`tests/rnn2nd_real_tiny` (ARC's untrained network for 3 numbers, 8 bins, 512 cells), its checker running
+`I.rcell` on every cell, written against the protected network module, with the soundness statement above.
+Through the service it is accepted and scored: 16 of the 512 cells (the cells an independent float computation
+accepts, the same 16), the rule run on 120 cells and refused without a run on the other 392 (an end bin, or no
+one label), so a bill of 120 x 154 = 18,480 and a length of 18,526 with the 46 weights; the last-bits test
+passes (16 cells on every copy down to 2^-8); axioms propext, Classical.choice, Quot.sound; 30 s.
+
+`scripts/test_real_network.py`: the export (the bins, the table, the real task; the graph is the one
+`gen_real_network.py` wrote by hand), the protected modules, the worked example through the service (accepted;
+its count is the cells an independent float computation accepts; its bill is 154 a cell run; the last-bits
+test passes), a table that fails the test, a kernel instance (unsupported), the statement on tokens on a real
+network (rejected: with `scored.run compiled` the soundness theorem is the submission's theorem, and the
+reason shows the statement asked for), `sorry` (rejected), a lemma (accepted), the copies keep the table, and
+the development compile's account of the table.

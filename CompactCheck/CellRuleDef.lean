@@ -6,9 +6,9 @@ import CompactCheck.TaskRealDef
 # The rule for one cell of real inputs, as a counted operation (the computation)
 
 What the rule is and why is in `CellRule.lean`, with the proof that it is right. Here: the table of
-cut-point bounds in the weights, the box of a cell, the rule, its charge (what cost-v3 charges an interval
-leaf of a general network: twice the single leaf's price per operation, and the final comparison), and the
-counted operation `CostM.rcell`.
+cut-point bounds in the weights, the box of a cell, the rule, its charge (twice the single rule's price of
+each operation of the network, a lower and an upper bound, and the final comparison), and the counted
+operation `CostM.rcell`.
 
 This file uses only core Lean.
 -/
@@ -29,8 +29,8 @@ def cellBox (K : Nat) (lo hi : Array Rat) (c : List Nat) : Option (Array Rat × 
     some ((c.map fun j => lo.getD (j - 1) 0).toArray, (c.map fun j => hi.getD j 0).toArray)
   else none
 
-/-- The rule for one cell: `some true` if the cell has one label, no end bin, and the interval arithmetic
-    from its box puts that label's logit above every other. -/
+/-- The rule for one cell: `some true` if the cell has one label, no end bin, and the bounds of the network
+    over its box (`realBox`) put that label's logit above every other. -/
 def realCell (g : Graph) (dw : DWeights) (task : RTask) (lo hi : Array Rat) (c : List Nat) :
     Option Bool :=
   match task.cellLabel c, cellBox task.bins lo hi c with
@@ -39,9 +39,9 @@ def realCell (g : Graph) (dw : DWeights) (task : RTask) (lo hi : Array Rat) (c :
 
 /-! ## The charge -/
 
-/-- The rule for one cell with its charge: the verdict of `realCell` and what cost-v3 charges an interval
-    leaf of a general network, from one evaluation. A cell the rule answers without running the network (no
-    one label, an end bin) costs nothing. -/
+/-- The rule for one cell with its charge: the verdict of `realCell` and its charge (twice the single
+    rule's price of each operation, and the final comparison), from one evaluation. A cell the rule answers
+    without running the network (no one label, an end bin) costs nothing. -/
 def realCellRun (g : Graph) (dw : DWeights) (task : RTask) (lo hi : Array Rat) (c : List Nat) :
     Option (Bool × Nat) :=
   match task.cellLabel c, cellBox task.bins lo hi c with
@@ -103,14 +103,15 @@ theorem realCellRun_realCell {g : Graph} {dw : DWeights} {task : RTask} {lo hi :
 namespace CostM
 
 /-- The rule for one cell of a network on real inputs: reads the table of cut-point bounds from the weights
-    (`bin_lo`, `bin_hi`), runs the general checker's interval arithmetic from the cell's box and charges
-    what cost-v3 charges an interval leaf. `false` (not an error) for a cell with an end bin or without one
-    label; `none` if the weights are not dyadic, hold no table, or the checker cannot follow the network. -/
+    (`bin_lo`, `bin_hi`), bounds the network over the cell's box and charges, in the category `cell`, twice
+    the single rule's price of each operation and the final comparison. `false` (not an error, no charge)
+    for a cell with an end bin or without one label; `none` if the weights are not dyadic, hold no table, or
+    the bounds cannot follow the network. -/
 def rcell (g : Graph) (task : RTask) (c : List Nat) : CostM Bool := ⟨fun env cst =>
   match dweights env.weights, binTables env.weights with
   | some dw, some t =>
     match realCellRun g dw task t.1 t.2 c with
-    | some (b, k) => some (b, cst.add "interval" k)
+    | some (b, k) => some (b, cst.add "cell" k)
     | none => none
   | _, _ => none⟩
 

@@ -2,6 +2,7 @@ import Lean
 import CompactCheck.Json
 import CompactCheck.Spec
 import CompactCheck.CountedOps
+import CompactCheck.QuantileTest
 
 set_option linter.style.longLine false
 
@@ -79,6 +80,20 @@ compile can report both before a submission (`accept.py compile --checker`).
 Checks that the constants of a generated `Protected` module are the network of the file: the file is read
 with the checker's own reader (parseNetwork in Json.lean) and compared with the module's `graph`, `weights`
 and `task`. The last line is `{"status": "ok"}` or `{"status": "mismatch", "reason": ...}`.
+
+Networks on real inputs (policy v20, docs/REAL_INPUTS.md). A network whose file says `"inputs": "real"` is
+read with `parseRealNetwork`, and its protected task is a real task (`RTask`). Its claim is about cells: a
+checker's soundness statement is then
+
+    ∀ w c n cost, QuantileBounds task.bins w →
+      CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task
+
+(`soundStatement` chooses it by the type of the protected `task`), and `protected` also runs the test of the
+weights' table of cut-point bounds, `quantileBoundsOk task.bins weights`, compiled, on the protected module's
+own weights: `"table": true` there is what makes `QuantileBounds task.bins weights` hold for the network
+(`quantileBounds_of_ok`), so that a count the compiled checker returns on it bounds the probability. The
+statement names `QuantileBounds` and `CellsBound` without importing them (this program does without the
+measure theory); the kernel finds them in the protected module's imports.
 -/
 
 open Lean
@@ -248,6 +263,64 @@ def instanceTypePlanned (D weights cert plan : Name) (n bill : Nat) : Expr :=
   eqE (optionT (prodT natT natT))
     (mkApp3 (mkConst ``CompactCheck.CostM.billed) natT (countedPlanned D (mkConst plan)) (envE (mkConst weights) (mkConst cert)))
     (someE (prodT natT natT) (pairE natT natT (mkNatLit n) (mkNatLit bill)))
+
+/-! A network on real inputs (policy v20): the protected `task` is a real task, and a count of cells bounds
+the probability of a correct answer for weights that hold a right table of cut-point bounds. -/
+
+def rtaskT : Expr := mkConst ``CompactCheck.RTask
+
+/-- `QuantileBounds task.bins w` (SpecReal.lean), named: this program does not import it. -/
+def quantileBoundsE (task : Name) (w : Expr) : Expr :=
+  mkApp2 (mkConst `CompactCheck.QuantileBounds) (mkApp (mkConst ``CompactCheck.RTask.bins) (mkConst task)) w
+
+/-- `CellsBound n graph w task` (SpecReal.lean), named. -/
+def cellsBoundE (n : Expr) (graph : Name) (w : Expr) (task : Name) : Expr :=
+  mkApp4 (mkConst `CompactCheck.CellsBound) n (mkConst graph) w (mkConst task)
+
+/-- The soundness shape of a checker `D : Checker` on a network on real inputs:
+    `∀ (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost), QuantileBounds task.bins w →
+      CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task`. -/
+def soundTypeReal (D graph task : Name) : Expr :=
+  -- inside the table hypothesis: w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
+  let hq := quantileBoundsE task (mkBVar 3)
+  -- inside the run's hypothesis: w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, hq = bvar 0
+  let hyp := eqE (optionT (prodT natT costT))
+    (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (counted D) (envE (mkBVar 4) (mkBVar 3)))
+    (someE (prodT natT costT) (pairE natT costT (mkBVar 2) (mkBVar 1)))
+  -- inside the conclusion: w = bvar 5, c = bvar 4, n = bvar 3, cost = bvar 2, hq = bvar 1, h = bvar 0
+  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task
+  mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
+    (mkForall `cost .default costT (mkForall `hq .default hq (mkForall `h .default hyp concl)))))
+
+/-- The same for a planned checker, for every plan:
+    `∀ (p : List Nat) (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost), QuantileBounds task.bins w →
+      CostM.exec (D p Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task`. -/
+def soundTypeRealPlanned (D graph task : Name) : Expr :=
+  -- inside the table hypothesis: p = bvar 4, w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
+  let hq := quantileBoundsE task (mkBVar 3)
+  -- inside the run's hypothesis: p = bvar 5, w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, hq = bvar 0
+  let hyp := eqE (optionT (prodT natT costT))
+    (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (countedPlanned D (mkBVar 5)) (envE (mkBVar 4) (mkBVar 3)))
+    (someE (prodT natT costT) (pairE natT costT (mkBVar 2) (mkBVar 1)))
+  -- inside the conclusion: p = bvar 6, w = bvar 5, c = bvar 4, n = bvar 3, cost = bvar 2, hq = bvar 1, h = bvar 0
+  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task
+  mkForall `p .default listNatT (mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
+    (mkForall `cost .default costT (mkForall `hq .default hq (mkForall `h .default hyp concl))))))
+
+/-- The soundness statement asked of the checker `D` on the protected module `prot`: on tokens (`soundType`) or,
+    when the protected `task` is a real task, on real inputs (`soundTypeReal`); an error when the protected
+    module lacks what the statement names. -/
+def soundStatement (kenv : Kernel.Environment) (prot D : Name) (planned : Bool) : Except String Expr :=
+  let graph := prot ++ `graph
+  let task := prot ++ `task
+  match kenv.find? task with
+  | none => .error s!"the protected module has no constant {task}"
+  | some ci =>
+    if ci.type == rtaskT then
+      match [`CompactCheck.QuantileBounds, `CompactCheck.CellsBound].find? (fun c => (kenv.find? c).isNone) with
+      | some c => .error s!"the protected module's imports have no {c}, which the statement on real inputs names"
+      | none => .ok (if planned then soundTypeRealPlanned D graph task else soundTypeReal D graph task)
+    else .ok (if planned then soundTypePlanned D graph task else soundType D graph task)
 
 /-- The candidate's constants, by name: `none` with a reason if one is a trusted constant's name (other than an
     identical copy of a trusted theorem, `sameTrustedTheorem`, which is left out), is in the `Challenge`
@@ -461,7 +534,9 @@ def runScore (prot D sound : Name) (inst? : Option Name) (n bill : Nat) (trusted
     | .ok r => pure r
     | .error e => return ← rejected e
   let t0 ← IO.monoMsNow
-  let soundT := if planned then soundTypePlanned D (prot ++ `graph) (prot ++ `task) else soundType D (prot ++ `graph) (prot ++ `task)
+  let soundT ← match soundStatement kenv prot D planned with
+    | .ok t => pure t
+    | .error e => return ← rejected e
   let kenv ← match ← challenge kenv `Challenge.sound soundT sound with
     | .ok k => pure k
     | .error e => return ← rejected e
@@ -557,23 +632,25 @@ def runCheckScore (target cand prot D sound inst : Name) (n bill : Nat) (trusted
         lits := lits + w
         if w > 0 then litsBy := litsBy.push (g.toString, Lean.toJson w)
       let t0 ← IO.monoMsNow
-      let soundT := if planned then soundTypePlanned D (prot ++ `graph) (prot ++ `task) else soundType D (prot ++ `graph) (prot ++ `task)
       let instT := if planned then instanceTypePlanned D (prot ++ `weights) (prot ++ `cert) (prot ++ `plan) n bill
         else instanceType D (prot ++ `weights) (prot ++ `cert) n bill
-      match ← challenge kenv `Challenge.sound soundT sound with
+      match soundStatement kenv prot D planned with
       | .error e => pure (refused e)
-      | .ok kenv1 =>
-        match ← challenge kenv1 `Challenge.instance instT inst with
+      | .ok soundT =>
+        match ← challenge kenv `Challenge.sound soundT sound with
         | .error e => pure (refused e)
-        | .ok kenv2 =>
-          let challengeMs := (← IO.monoMsNow) - t0
-          let axs := (axiomsOf kenv2 `Challenge.sound ++ axiomsOf kenv2 `Challenge.instance).toList.eraseDups.toArray.qsort Name.lt
-          pure (Json.mkObj [("status", "accepted"), ("reason", Json.null),
-            ("axioms", Json.arr (axs.map fun a => Json.str a.toString)), ("replayed", Lean.toJson cs.size),
-            ("general", Json.mkObj [("constants", Lean.toJson general.size), ("checker_constants", Lean.toJson comp.size),
-              ("description_size", Lean.toJson lits), ("size_by", Json.mkObj litsBy.toList), ("kernel_ms", Lean.toJson generalMs)]),
-            ("rest", Json.mkObj [("constants", Lean.toJson restMap.size), ("kernel_ms", Lean.toJson restMs)]),
-            ("challenge_ms", Lean.toJson challengeMs)])
+        | .ok kenv1 =>
+          match ← challenge kenv1 `Challenge.instance instT inst with
+          | .error e => pure (refused e)
+          | .ok kenv2 =>
+            let challengeMs := (← IO.monoMsNow) - t0
+            let axs := (axiomsOf kenv2 `Challenge.sound ++ axiomsOf kenv2 `Challenge.instance).toList.eraseDups.toArray.qsort Name.lt
+            pure (Json.mkObj [("status", "accepted"), ("reason", Json.null),
+              ("axioms", Json.arr (axs.map fun a => Json.str a.toString)), ("replayed", Lean.toJson cs.size),
+              ("general", Json.mkObj [("constants", Lean.toJson general.size), ("checker_constants", Lean.toJson comp.size),
+                ("description_size", Lean.toJson lits), ("size_by", Json.mkObj litsBy.toList), ("kernel_ms", Lean.toJson generalMs)]),
+              ("rest", Json.mkObj [("constants", Lean.toJson restMap.size), ("kernel_ms", Lean.toJson restMs)]),
+              ("challenge_ms", Lean.toJson challengeMs)])
   jsonOut [("status", "accepted"), ("reason", Json.null),
     ("axioms", Json.arr (axioms.map fun a => Json.str a.toString)), ("replayed", Lean.toJson cs.size),
     ("scoring", scoring)]
@@ -693,9 +770,59 @@ unsafe def evalProtected (mod : Name) :
 opaque evalProtectedSafe (mod : Name) :
     IO (Except String (CompactCheck.Graph × CompactCheck.Weights Rat × String × List Nat))
 
+/-- The constants of the protected module of a network on real inputs: its task is a real task. -/
+unsafe def evalProtectedReal (mod : Name) :
+    IO (Except String (CompactCheck.Graph × CompactCheck.Weights Rat × CompactCheck.RTask)) := do
+  enableInitializersExecution
+  let env ← importModules #[{ module := mod }] {} (trustLevel := 0) (loadExts := true)
+  return do
+    let g ← env.evalConst CompactCheck.Graph {} (mod ++ `graph)
+    let w ← env.evalConst (CompactCheck.Weights Rat) {} (mod ++ `weights)
+    let t ← env.evalConst CompactCheck.RTask {} (mod ++ `task)
+    return (g, w, t)
+
+@[implemented_by evalProtectedReal]
+opaque evalProtectedRealSafe (mod : Name) :
+    IO (Except String (CompactCheck.Graph × CompactCheck.Weights Rat × CompactCheck.RTask))
+
 /-- Two graphs are the same: the same sizes, operations and output. -/
 def sameGraph (a b : CompactCheck.Graph) : Bool :=
   a.positions == b.positions && a.values == b.values && a.nodes == b.nodes && a.output == b.output
+
+/-- Two real tasks are the same: the same name, number of positions, number of bins and label. -/
+def sameRTask (a b : CompactCheck.RTask) : Bool :=
+  a.name == b.name && a.positions == b.positions && a.bins == b.bins && a.kind == b.kind
+
+/-- `protected` on a network on real inputs: the file read with `parseRealNetwork`, its graph, weights and
+    real task compared with the module's, and the test of the table of cut-point bounds run on the module's
+    weights. The domain is the number of cells, `bins ^ positions`. -/
+def runProtectedReal (j : Json) (netPath : String) (mod : Name) : IO UInt32 := do
+  let net ← match CompactCheck.parseRealNetwork j with
+    | .ok n => pure n
+    | .error e => do
+      jsonOut [("status", "mismatch"), ("reason", s!"cannot read {netPath}: {e}")]
+      return 0
+  match ← evalProtectedRealSafe mod with
+  | .error e =>
+    jsonOut [("status", "mismatch"), ("reason", s!"cannot evaluate the module's constants: {e}")]
+  | .ok (g, w, t) =>
+    if !sameGraph g net.graph then
+      jsonOut [("status", "mismatch"), ("reason", "the graph differs from the network file's")]
+    else if !(w == net.weights) then
+      jsonOut [("status", "mismatch"), ("reason", "the weights differ from the network file's")]
+    else if !sameRTask t net.task then
+      jsonOut [("status", "mismatch"), ("reason", "the task differs from the network file's")]
+    else
+      -- the table of cut-point bounds, tested on the very weights the protected module defines: `true` makes
+      -- `QuantileBounds t.bins weights` hold (quantileBounds_of_ok), the hypothesis of every soundness
+      -- statement on real inputs
+      let t0 ← IO.monoMsNow
+      let table := CompactCheck.quantileBoundsOk t.bins w
+      let ms := (← IO.monoMsNow) - t0
+      jsonOut [("status", "ok"), ("network", net.network), ("inputs", "real"),
+        ("positions", Lean.toJson t.positions), ("bins", Lean.toJson t.bins),
+        ("domain", Lean.toJson (t.bins ^ t.positions)), ("table", Lean.toJson table), ("table_ms", Lean.toJson ms)]
+  return 0
 
 def runProtected (netPath : String) (mod : Name) (olean : String) : IO UInt32 := do
   initSearchPath (← findSysroot)
@@ -704,7 +831,14 @@ def runProtected (netPath : String) (mod : Name) (olean : String) : IO UInt32 :=
   unless data.constants.any (·.name == mod ++ `Target) do
     jsonOut [("status", "mismatch"), ("reason", s!"{olean} does not define {mod}.Target")]
     return 0
-  let net ← match CompactCheck.parseNetwork (← CompactCheck.readJson netPath) with
+  let j ← CompactCheck.readJson netPath
+  match CompactCheck.networkInputs j with
+  | .error e =>
+    jsonOut [("status", "mismatch"), ("reason", s!"cannot read {netPath}: {e}")]
+    return 0
+  | .ok (some _) => return ← runProtectedReal j netPath mod
+  | .ok none => pure ()
+  let net ← match CompactCheck.parseNetwork j with
     | .ok n => pure n
     | .error e => do
       jsonOut [("status", "mismatch"), ("reason", s!"cannot read {netPath}: {e}")]
@@ -849,8 +983,14 @@ def runProbe (prot D : Name) (planned : Bool) (nets : List String) (modules : Li
       return 0
   let mut weights : Array (CompactCheck.Weights Rat) := #[]
   for path in nets do
-    match CompactCheck.parseNetwork (← CompactCheck.readJson path) with
-    | .ok n => weights := weights.push n.weights
+    -- a network on tokens or on real inputs: either way, the checker is run on its weights
+    let j ← CompactCheck.readJson path
+    let read : Except String (CompactCheck.Weights Rat) := do
+      match ← CompactCheck.networkInputs j with
+      | some _ => return (← CompactCheck.parseRealNetwork j).weights
+      | none => return (← CompactCheck.parseNetwork j).weights
+    match read with
+    | .ok w => weights := weights.push w
     | .error e =>
       jsonOut [("status", "error"), ("reason", s!"cannot read {path}: {e}")]
       return 0

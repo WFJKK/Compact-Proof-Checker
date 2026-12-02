@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import CompactCheck.Tokens
+import CompactCheck.TaskRealDef
 
 /-!
 # Reading networks and proof files
@@ -119,9 +120,19 @@ structure NetworkFile where
   task : Task
   general : Bool := false
 
+/-- What a network file's inputs are: `"real"` for a network on real inputs (policy v20, `RealNetworkFile`),
+    `none` for one on tokens (the key is left out); anything else cannot be read. -/
+def networkInputs (j : Json) : Except String (Option String) :=
+  match j.getObjValD "inputs" with
+  | Json.null => pure none
+  | Json.str "real" => pure (some "real")
+  | other => throw s!"a network file's inputs are \"real\" or not given, not {other.compress}"
+
 def parseNetwork (j : Json) : Except String NetworkFile := do
   let fmt ← j.getObjValAs? String "format"
   unless fmt == networkFormat do throw s!"network file format {fmt}, expected {networkFormat}"
+  if (← networkInputs j).isSome then
+    throw "the network reads real numbers: its file is read by parseRealNetwork"
   let (graph, names) ← parseGraph (← j.getObjVal? "graph")
   let weights ← (← j.getObjValAs? (Array Json) "weights").toList.mapM parseWeight
   let taskName ← j.getObjValAs? String "task"
@@ -131,6 +142,30 @@ def parseNetwork (j : Json) : Except String NetworkFile := do
     | Json.null => pure false
     | b => b.getBool?
   return { network := ← j.getObjValAs? String "network", graph, names, weights, task, general }
+
+/-- The file of a network on real inputs (policy v20, `"inputs": "real"`): its graph reads `positions`
+    numbers (its input operation gives them, shape `[1, positions, 1]`: `SemanticsReal.lean`), its task is a
+    real task with the number of bins each position is cut into for counting (`"bins"`), and its weights hold
+    the table of cut-point bounds (`bin_lo`, `bin_hi`), which the graph does not read. -/
+structure RealNetworkFile where
+  network : String
+  graph : Graph
+  names : List String
+  weights : Weights Rat
+  task : RTask
+
+def parseRealNetwork (j : Json) : Except String RealNetworkFile := do
+  let fmt ← j.getObjValAs? String "format"
+  unless fmt == networkFormat do throw s!"network file format {fmt}, expected {networkFormat}"
+  unless (← networkInputs j) == some "real" do
+    throw "the network reads tokens: its file is read by parseNetwork"
+  let (graph, names) ← parseGraph (← j.getObjVal? "graph")
+  let weights ← (← j.getObjValAs? (Array Json) "weights").toList.mapM parseWeight
+  let bins ← j.getObjValAs? Nat "bins"
+  let taskName ← j.getObjValAs? String "task"
+  let some task := rtaskByName taskName graph.positions bins
+    | throw s!"unknown real task {taskName}"
+  return { network := ← j.getObjValAs? String "network", graph, names, weights, task }
 
 /-- One node of a split tree. -/
 partial def parseTree (j : Json) : Except String SplitTree := do

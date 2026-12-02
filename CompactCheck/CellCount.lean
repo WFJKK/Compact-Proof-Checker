@@ -8,7 +8,7 @@ import CompactCheck.CellRule
 A cell of a network on real inputs is one bin per position, so it is written like an input of a network on
 tokens: a list of `positions` numbers below `bins`. `numCellsRight` counts the cells on which the network
 answers every real input correctly, as `numCorrect` counts inputs. A checker's soundness can be proved
-against it the way it is proved against `numCorrect`, with lists of inputs, boxes and `countP`;
+against it the way it is proved against `numCorrect`, with lists of inputs and `countP`;
 `SpecReal.lean` turns that count into a bound on the probability of a correct answer.
 
 This file is the bridge from the list of all cells to a finite set of functions, which is what the measure

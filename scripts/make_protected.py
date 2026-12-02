@@ -46,6 +46,15 @@ checks is written with the claim module's constants, and a fact about another mo
 where the kernel finds the two equal. The names are derived from the network id, the claimed count and the
 contents, so a different network, claim, certificate or plan always gets a different module.
 
+A network on real inputs (its file says `"inputs": "real"`, policy v20) gets the same modules with a real task
+and a claim about cells (docs/REAL_INPUTS.md):
+
+        def task : RTask := secondArgmaxRealTask 10 1024     as `rtaskByName` builds it
+        def Target : Prop := CellsBound claimedCount graph weights task
+
+that is, claimedCount / bins ^ positions is at most the probability that the network answers correctly, its
+input independent standard normal numbers. The modules import `CompactCheck.SpecReal`, where both are defined.
+
 Prints the claim module's name.
 """
 
@@ -216,6 +225,21 @@ def lean_task(name: str, positions: int, values: int) -> str:
     raise ProtectedError(f"unknown task {name}")
 
 
+def lean_real_task(name: str, positions: int, bins: int) -> str:
+    """As `rtaskByName` in TaskRealDef.lean builds the real task."""
+    if name == "second_argmax_real":
+        return f"secondArgmaxRealTask {positions} {bins}"
+    raise ProtectedError(f"unknown real task {name}")
+
+
+def is_real(net: dict) -> bool:
+    """Whether the network file is of a network on real inputs (export_network.py writes `"inputs": "real"`)."""
+    inputs = net.get("inputs")
+    if inputs not in (None, "real"):
+        raise ProtectedError(f"a network file's inputs are \"real\" or not given, not {inputs!r}")
+    return inputs == "real"
+
+
 def render_all(net: dict, claimed: int, cert: list | None = None, plan: list | None = None) -> list[tuple[str, str]]:
     """[(module name, Lean source)]: the network's module, the certificate's (when nonempty), the plan's (with a
     plan), and last the claim's. Each is self-contained; the claim's module defines its constants with the very
@@ -225,7 +249,11 @@ def render_all(net: dict, claimed: int, cert: list | None = None, plan: list | N
     cert = canonical_cert(cert or [])
     plan = None if plan is None else canonical_plan(plan)
     g = net["graph"]
-    space = [g["values"]] * g["positions"]
+    real = is_real(net)
+    if real and (not isinstance(net.get("bins"), int) or isinstance(net.get("bins"), bool) or net["bins"] < 2):
+        raise ProtectedError("a network on real inputs needs its number of bins, at least 2")
+    # the inputs a count counts: tokens, or on real inputs cells (one bin per position)
+    space = [net["bins"] if real else g["values"]] * g["positions"]
     domain = 1
     for v in space:
         domain *= v
@@ -257,6 +285,15 @@ def render_all(net: dict, claimed: int, cert: list | None = None, plan: list | N
     # and with tensors of 4,096 entries (attn-min2-v128-s0) Lean's compiler ran out of its default heartbeats on
     # the definition; the service limits a compile's time itself
     wdepth = "" if longest < 400 else f"set_option maxRecDepth {64 * longest + 4096} in\nset_option maxHeartbeats 0 in\n"
+    if real:
+        task_src = (f"""/-- The task on real inputs, as `rtaskByName` builds it: {g["positions"]} numbers, each position cut into
+    {net["bins"]} bins of equal probability for counting. -/
+def task : RTask := {lean_real_task(net["task"], g["positions"], net["bins"])}
+""")
+    else:
+        task_src = (f"""/-- The task, as `taskByName` builds it for this input shape. -/
+def task : Task := {lean_task(net["task"], g["positions"], g["values"])}
+""")
     network_src = f"""/-- The network's graph, operation by operation, as the file gives it. -/
 def graph : Graph := {{
   positions := {g["positions"]}
@@ -269,8 +306,22 @@ def graph : Graph := {{
 def weights : Weights ℚ := [
     {weights_src}]
 
-/-- The task, as `taskByName` builds it for this input shape. -/
-def task : Task := {lean_task(net["task"], g["positions"], g["values"])}
+{task_src}"""
+    if real:
+        claim_src = f"""/-- The number of cells the candidate claims: one bin per position, {domain} cells of equal probability. -/
+def claimedCount : Nat := {claimed}
+
+/-- What a candidate has to prove: `claimedCount / {net["bins"]} ^ {g["positions"]}` is at most the probability that the
+    network answers correctly, its input {g["positions"]} independent standard normal numbers (`SpecReal.lean`). -/
+def Target : Prop := CellsBound claimedCount graph weights task
+"""
+    else:
+        claim_src = f"""/-- The number of inputs the candidate claims the network answers correctly. -/
+def claimedCount : Nat := {claimed}
+
+/-- What a candidate has to prove: the network answers at least `claimedCount` of its
+    {domain} inputs correctly, in the sense of `Spec.lean`. -/
+def Target : Prop := claimedCount ≤ numCorrect graph weights task
 """
     cert_src = f"""/-- The certificate of a scored submission, as the manifest gives it ({len(cert)} numbers); a checker reads
     it through `CostM.cert`. -/
@@ -281,7 +332,8 @@ def cert : Cert := #[{", ".join(lean_rat(v) for v in cert)}]
         "{}/-- The plan of a planned checker, as the manifest gives it ({} numbers). Only the instance runs the\n"
         "    checker on it: the soundness theorem holds for every plan. -/\n"
         "def plan : List Nat := [{}]\n").format(pdepth, len(plan), ", ".join(str(v) for v in plan))
-    imports = "import CompactCheck.Json\nimport CompactCheck.Spec\nimport CompactCheck.Counted\n"
+    imports = "import CompactCheck.Json\nimport CompactCheck.Spec\nimport CompactCheck.Counted\n" + (
+        "import CompactCheck.SpecReal\n" if real else "")
     out = [(net_name, f"""{imports}
 /-!
 # Protected network `{nid}`
@@ -335,13 +387,7 @@ open CompactCheck
 
 {network_src}
 {cert_src}{"" if plan is None else chr(10) + plan_src}
-/-- The number of inputs the candidate claims the network answers correctly. -/
-def claimedCount : Nat := {claimed}
-
-/-- What a candidate has to prove: the network answers at least `claimedCount` of its
-    {domain} inputs correctly, in the sense of `Spec.lean`. -/
-def Target : Prop := claimedCount ≤ numCorrect graph weights task
-
+{claim_src}
 end Protected.{name}
 """))
     return out
