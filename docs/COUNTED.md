@@ -68,7 +68,14 @@ charged gate. The full list of signatures is the structure itself (CountedOps.le
   charged what `cost-v3` charges those `token_interval` leaves in one proof; maximum-knowledge condition
   only (below);
 - loops, conditionals on `Nat`, lists and arrays, `nsucc`, `nadd`: free, as the Python checker's
-  bookkeeping is free.
+  bookkeeping is free;
+- arithmetic on ranges (policy v21; RangeOps.lean): a range is a pair of numbers, a lower and an upper end.
+  `radd`, `rsub`, `rneg`, `rmax`, `rmin`, `rrelu` (2 operations each), `rscale` (a range times a number, 4),
+  `rmuladd` (6), `rmul` (two ranges, 10), `rexp` (6), `rlt`, `rle` (1) and `rpoint` (free). Each is a function
+  of the interpreter built from the operations above, so it is charged what they are charged and is on the
+  base allowlist. None takes a graph or a task: they are arithmetic, for any numbers. Ranges.lean has the
+  rules on rationals (`Ranges.add`, ...), that they are right for real numbers (`InRange.add`, ...), and what
+  each counted computation returns (`Interp.counting_radd_run`, ...).
 
 `CostM.exec (D Interp.counting) env : Option (Nat × Cost)` is the result and the bill; `CostM.billed`
 the result and the bill's total, which is what the instance theorem states. Every operation of the
@@ -342,7 +349,8 @@ service; `open_lane.knowledge` in the pipeline's run config):
 - **maximum**: the base allowlist plus `accept/allowlist-maximum.txt`: the fixed rules lane's group rules (one
   bound for a whole box of inputs) on general networks, as operations, proved sound and priced as `cost-v3`
   prices the leaf: `ginterval` (policy v6) and `gtokenIntervals` (policy v7). `token_convex` (not yet in
-  Lean) is to follow.
+  Lean) is to follow. Since policy v21 also `rcell`, the rule for one cell of a network on real inputs
+  (docs/REAL_INPUTS.md), which was on the base allowlist in policy v20.
 
 The two runs differ only in what the agent is given, so their difference measures how much the agent
 depends on the supplied rules. The condition is part of the policy digest and recorded in every receipt

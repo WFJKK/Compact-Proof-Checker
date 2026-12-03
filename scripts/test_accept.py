@@ -457,7 +457,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v20"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v21"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -1149,7 +1149,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v20"
+    assert r["policy_version"] == "open-lane-policy-v21"
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1288,7 +1288,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v20"
+    assert r["policy_version"] == "open-lane-policy-v21"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -2012,7 +2012,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v20"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v21"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

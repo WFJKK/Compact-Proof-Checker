@@ -2,6 +2,11 @@
 the export, the protected modules and their check with the table's test, the statement asked of a checker, the
 compiled run, the last-bits copies, and every refusal that is particular to such a network.
 
+Since policy v21 the rule for one cell is a maximum-knowledge rule. Most candidates here are built from the
+example that calls it (rnn_real_tiny_run), so this file's `submit` asks for that condition unless told otherwise;
+the tests at the end are about what a minimal-knowledge checker has instead: the worked example without the rule,
+and arithmetic on ranges.
+
     python3 -m pytest scripts/test_real_network.py -v
 
 Needs what scripts/test_accept.py needs (the Lean project built, `lake build acceptcheck`, the pipeline repository
@@ -28,9 +33,11 @@ PROJECT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 import make_protected  # noqa: E402
-from test_accept import REPO, submit  # noqa: E402
+from test_accept import REPO  # noqa: E402
+from test_accept import submit as submit_as  # noqa: E402
 
 EXAMPLE = PROJECT / "examples" / "open_lane" / "rnn_real_tiny_run"
+START = PROJECT / "examples" / "open_lane" / "rnn_real_tiny_start"  # the worked example without the rule
 TINY, TINY_NET = "tests/rnn2nd_real_tiny", "rnn2nd_real_tiny-k8-s0"
 REAL3, REAL3_NET = "tests/rnn2nd_real3", "rnn2nd_real3-k1024-s0"
 LEAF = 2 * (3 * 4 + 3 * 4 + 2 * 4 * 4 + 3 * 4 + 2 * 4) + 2  # the rule for one cell on 3 numbers and 4 units: 154
@@ -41,6 +48,12 @@ pytestmark = pytest.mark.skipif(not (REPO / TINY).is_dir(), reason="the pipeline
 @pytest.fixture(scope="module")
 def work(tmp_path_factory):
     return tmp_path_factory.mktemp("real-work")
+
+
+def submit(candidate: Path, work: Path, **kw) -> dict:
+    """Submit in the maximum-knowledge condition, where the rule for one cell is an operation (policy v21)."""
+    kw.setdefault("knowledge", "maximum")
+    return submit_as(candidate, work, **kw)
 
 
 def export(model: str, network: str, out: Path) -> dict:
@@ -157,7 +170,7 @@ def test_the_worked_example_is_accepted_and_counts_the_cells_the_rule_accepts(wo
     assert s["status"] == "scored", s
     assert s["bill"] == LEAF * run and s["extract"] == 32 + 2 * 7 and s["length"] == s["bill"] + s["extract"]
     assert s["last_bits"]["passed"] is True
-    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v20"
+    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v21"
 
 
 def test_a_table_that_fails_the_test_certifies_nothing(work, tmp_path, monkeypatch):
@@ -216,6 +229,7 @@ def test_the_statement_on_tokens_is_not_the_statement_on_real_inputs(work, tmp_p
 
 PLANNED = """import Protected.N_rnn2nd_real_tiny_k8_s0
 import CompactCheck.SpecReal
+import CompactCheck.CellRule
 import CompactCheck.CountedOps
 
 namespace Candidate.RnnRealTinyPlanned
@@ -346,8 +360,10 @@ def test_the_last_bits_copies_keep_the_table(tmp_path):
     assert by["recurrent"] != orig["recurrent"]
 
 
-def test_a_development_compile_says_what_the_table_test_found(work, tmp_path):
+def test_a_development_compile_says_what_the_table_test_found(work, tmp_path, monkeypatch):
     import accept
+
+    monkeypatch.setattr(accept, "KNOWLEDGE", "maximum")  # the checker calls the rule for one cell (policy v21)
 
     ws = tmp_path / "ws"
     (ws / "Candidate").mkdir(parents=True)
@@ -395,3 +411,112 @@ def test_a_module_that_names_a_function_the_runner_does_not_hold_still_runs_as_m
     for key in ("bill", "length", "description_size"):
         assert native["scoring"][key] == plain["scoring"][key], key
     assert native["scoring"]["last_bits"]["runs"] == plain["scoring"]["last_bits"]["runs"]
+
+
+# policy v21: what a minimal-knowledge checker has on a network on real inputs --------------------------------
+def test_the_rule_for_one_cell_is_scored_only_in_the_maximum_knowledge_condition(work):
+    """`I.rcell` bounds the network over a cell's box: a rule about the network, supplied rather than found. Until
+    policy v21 it was on the base allowlist; now a minimal-knowledge checker that calls it is refused scoring,
+    as one that calls `I.ginterval` is. Its soundness theorem is still a theorem."""
+    minimal, maximum = submit_as(EXAMPLE, work), submit_as(EXAMPLE, work, knowledge="maximum")
+    assert minimal["status"] == maximum["status"] == "accepted", (minimal["reason"], maximum["reason"])
+    assert minimal["knowledge"] == "minimal" and maximum["knowledge"] == "maximum"
+    assert minimal["scoring"]["status"] == "refused" and "CompactCheck.Interp.rcell" in minimal["scoring"]["reason"], minimal["scoring"]
+    assert maximum["scoring"]["status"] == "scored" and maximum["scoring"]["bill"] > 0, maximum["scoring"]
+    base = (PROJECT / "accept" / "allowlist.txt").read_text().split()
+    assert "CompactCheck.Interp.rcell" not in base
+    assert "CompactCheck.Interp.rcell" in (PROJECT / "accept" / "allowlist-maximum.txt").read_text().split()
+
+
+def test_the_worked_example_without_the_rule_is_scored_and_certifies_nothing(work):
+    """What a minimal-knowledge run on real inputs is shown: the loop over every cell with a test of one cell that
+    accepts none. It is a scored proof of the count 0, at no charge beyond reading the weights."""
+    text = (START / "Candidate" / "RnnRealTinyStart.lean").read_text()
+    assert "rcell" not in text and "CellRule" not in text
+    r = submit_as(START, work)
+    assert r["status"] == "accepted" and r["knowledge"] == "minimal", r["reason"]
+    assert r["inputs"] == "real" and r["domain_size"] == 512 and r["certified_count"] == 0
+    assert set(r["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
+    s = r["scoring"]
+    assert s["status"] == "scored" and s["bill"] == 0 and s["length"] == s["extract"] == 32 + 2 * 7, s
+    assert next(x for x in r["steps"] if x["step"] == "protected")["table"] is True
+
+
+RANGES = """import Protected.N_rnn2nd_real_tiny_k8_s0
+import CompactCheck.SpecReal
+import CompactCheck.CountedOps
+import CompactCheck.RangeOps
+
+namespace Candidate.RnnRealTinyStart
+
+open CompactCheck Protected.N_rnn2nd_real_tiny_k8_s0
+
+/-- The range of the numbers of the inner bin `j`, from the table. -/
+def binRange (I : Interp) (j : Nat) : I.M (I.V × I.V) := do
+  let lo ← I.weight "bin_lo" (j - 1)
+  let hi ← I.weight "bin_hi" j
+  pure (lo, hi)
+
+def inner (I : Interp) (w : I.V) (a : I.V × I.V) : Nat → Nat → I.M Unit
+  | _, 0 => pure ()
+  | k, n + 1 => do
+    let b ← binRange I k
+    let s ← I.rmuladd "probe" a w b
+    let t ← I.rrelu "probe" s
+    let u ← I.rsub "probe" t a
+    let _ ← I.rlt "probe" u t
+    inner I w a (k + 1) n
+
+def outer (I : Interp) (w : I.V) (m : Nat) : Nat → Nat → I.M Unit
+  | _, 0 => pure ()
+  | j, n + 1 => do
+    let a ← binRange I j
+    inner I w a 1 m
+    outer I w m (j + 1) n
+
+/-- Arithmetic on the ranges of every pair of inner bins, and no cell counted. -/
+def D : Checker := fun I => do
+  let w ← I.weight "input" 0
+  outer I w (task.bins - 2) 1 (task.bins - 2)
+  pure I.nzero
+
+theorem D_sound : ∀ (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost),
+    QuantileBounds task.bins w →
+    CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task := by
+  intro w c n cost hq h
+  apply cellsBound_of_le hq
+  rw [CostM.exec, D] at h
+  simp only [Interp.counting_bind, Interp.counting_pure, CostM.run_bind, CostM.run_pure] at h
+  split at h
+  · split at h
+    · simp only [Interp.counting_nzero, Option.some.injEq, Prod.mk.injEq] at h
+      omega
+    · cases h
+  · cases h
+
+end Candidate.RnnRealTinyStart
+"""
+
+
+def test_a_minimal_knowledge_checker_computes_with_ranges_at_the_price_of_their_operations(work, tmp_path):
+    """Policy v21: the range functions of RangeOps.lean are on the base allowlist. Each is built from the
+    interface's operations, so a checker that calls them is charged those operations: here, per pair of the 6
+    inner bins, rmuladd (6), rrelu (2), rsub (2) and rlt (1). The runner holds their machine code, so the run is
+    native with no stand-in for any of them, and it counts and charges what the interpreted run does."""
+    d = tmp_path / "ranges"
+    shutil.copytree(START, d)
+    (d / "Candidate" / "RnnRealTinyStart.lean").write_text(RANGES)
+    m = json.loads((d / "manifest.json").read_text())
+    (d / "manifest.json").write_text(json.dumps({**m, "candidate_id": "ranges"}))
+    native, plain = submit_as(d, work), submit_as(d, work, env={"ACCEPT_NATIVE": "0"})
+    step = lambda r: [x for x in r["steps"] if x["step"] == "run"][0]
+    assert native["status"] == plain["status"] == "accepted", (native["reason"], plain["reason"])
+    assert native["knowledge"] == "minimal" and native["certified_count"] == plain["certified_count"] == 0
+    for r in (native, plain):
+        assert r["scoring"]["status"] == "scored" and r["scoring"]["bill"] == 6 * 6 * (6 + 2 + 2 + 1), r["scoring"]
+    assert step(plain)["code"] == "interpreted"
+    if sys.platform.startswith("linux"):
+        assert step(native)["code"] == "native" and "stand-ins" not in step(native)["native"], step(native)
+    names = (PROJECT / "accept" / "allowlist.txt").read_text().split()
+    for op in ("rpoint", "radd", "rsub", "rneg", "rscale", "rmuladd", "rmul", "rmax", "rmin", "rrelu", "rexp", "rlt", "rle"):
+        assert f"CompactCheck.Interp.{op}" in names, op

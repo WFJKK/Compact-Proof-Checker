@@ -1,5 +1,5 @@
 import CompactCheck.NormalTable
-import CompactCheck.CellRuleDef
+import CompactCheck.BinTables
 
 /-!
 # The test of a network's table of cut-point bounds

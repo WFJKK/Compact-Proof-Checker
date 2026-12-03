@@ -239,7 +239,23 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # → CellsBound n graph w task`). A scored proof on one is run compiled (scored.run compiled; a kernel instance is
 # unsupported) and its count is accepted only when the table passed. The last-bits copies leave the table as it
 # is. Nothing changes for a network on tokens but the digests.
-POLICY_VERSION = "open-lane-policy-v20"
+# v21 (3 December 2026): arithmetic on ranges for every checker, and the rule for one cell no longer on the base
+# list. The first run on real inputs (rnn-2nd-argmax3-real-ptl-1) was given `Interp.rcell` as the rule for one
+# unit of its count. That rule bounds the network over a cell's box, which is a method applied to the network,
+# not arithmetic: it is now among the maximum-knowledge rules (allowlist-maximum.txt), and a minimal-knowledge
+# checker that uses it is refused scoring, as one that uses `Interp.ginterval` is. What every checker gets
+# instead is the arithmetic itself, for any numbers: RangeOps.lean (`Interp.radd`, `rsub`, `rneg`, `rscale`,
+# `rmuladd`, `rmul`, `rmax`, `rmin`, `rrelu`, `rexp`, `rlt`, `rle`, `rpoint`), each written for every
+# interpreter from the interface's own operations and so charged what they are charged, on the base list; and
+# Ranges.lean, the rules with their proofs (`InRange`) and what the counted computations return. In the library
+# the table of cut-point bounds and what it says of a bin's numbers moved out of the rule's files
+# (BinTables.lean, CutPoints.lean: `binTables`, `WithinTable`, `WithinTable.lo_lt`, `WithinTable.le_hi`), so that
+# a run can be shown the mathematics about its inputs without the rule; `CellCount.lean` no longer imports the
+# rule, and `CostM.rcell_cellRight` is in CellRule.lean. The runner imports RangeOps.lean, so a native run holds
+# the range functions. The price of a cell in B is unchanged (the pipeline's cost model), so lengths as shares
+# of B compare across the two versions. examples/open_lane/rnn_real_tiny_start is the worked example without
+# the rule: every cell, with a test that accepts none.
+POLICY_VERSION = "open-lane-policy-v21"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network

@@ -61,10 +61,27 @@ bins even where the boxes of neighbouring cells overlap by the table's width.
 `scripts/normal_table.py` writes a table (float32 numbers; for 1,024 bins the widest enclosure is 2.4e-7 and
 the narrowest bin 2.4e-3). It is not trusted: Lean's test decides.
 
-## The supplied rule: one cell
+## What a minimal-knowledge checker is given (policy v21, 3 December 2026)
 
-`I.rcell graph task c` (`CostM.rcell`, CellRuleDef.lean) is to a network on real inputs what `I.gsingle` is
-to a network on tokens: the rule for one unit of the count. It reads the table from the weights, takes the
+The mathematics about the inputs, and arithmetic. No rule about the network.
+
+- The table and the bins: `binTables` (BinTables.lean) reads `bin_lo` and `bin_hi`, which a checker reads as it
+  reads any weight. `WithinTable` (CutPoints.lean) says the cut points lie within the table, and for a number
+  `x` of bin `j`: `lo[j - 1] < x` (`WithinTable.lo_lt`) and `x ≤ hi[j]` (`WithinTable.le_hi`).
+- Counting: `CellRight`, `numCellsRight` (CellCount.lean) and `cellsBound_of_le` (SpecReal.lean).
+- Arithmetic on ranges, as for every network (docs/COUNTED.md): `I.radd`, `I.rscale`, `I.rrelu`, ... of
+  RangeOps.lean, and `InRange` with the rules' proofs in Ranges.lean. They take numbers, never a graph or a task.
+
+What establishes that the network is right on every input of a cell is the proof's own to build.
+`examples/open_lane/rnn_real_tiny_start` is the worked example: every cell, with a test that accepts none.
+
+## The rule for one cell (maximum knowledge only, since policy v21)
+
+`I.rcell graph task c` (`CostM.rcell`, CellRuleDef.lean) is a ready-made rule for one cell. Until policy v21
+it was on the base allowlist, as the rule for one unit of the count, and the first run on real inputs
+(rnn-2nd-argmax3-real-ptl-1) was shown it with its source and proof. It applies bounds to the network, so it
+is now with the rules for groups of inputs (allowlist-maximum.txt). The price of a cell in a network's B is
+still its charge. It reads the table from the weights, takes the
 cell's box (position `p` between the lower bound of cut point `c[p]` and the upper bound of cut point
 `c[p] + 1`), runs the general checker's interval arithmetic from that box and applies the margin test for the
 cell's label. It answers `false`, at no charge, for a cell with an end bin (those are unbounded) and for a
@@ -102,6 +119,8 @@ correctly answered inputs to be measurable: every bound goes through cells, whic
 | `CorrectReal.lean` | `CorrectAt` (spec) | real numbers |
 | `GeneralRealDef.lean`, `GeneralReal.lean` | the box rule and its soundness | as the general checker |
 | `CellRuleDef.lean`, `CellRule.lean` | the cell rule, its charge, `CostM.rcell`; its soundness | as above |
+| `BinTables.lean` | `binTables`: the table of cut-point bounds in the weights | none |
+| `CutPoints.lean` | `WithinTable`, and what it says of a number of a bin | real numbers |
 | `QuantileTest.lean` | `quantileBoundsOk`, the table test on a network's weights | rationals only |
 | `CellCount.lean` | `CellRight`, `numCellsRight`, cells as lists and as functions | finite sets |
 | `SpecReal.lean` | `probCorrect`, `CellsBound`, `QuantileBounds`, `cellsBound_of_le` | measure theory |
@@ -114,7 +133,12 @@ that built only the library's earlier imports does not have: `lake exe cache get
 
 ## The worked example and the tests
 
-`examples/open_lane/rnn_real_cells`: the checker runs `I.rcell` on every cell; its soundness theorem is
+`examples/open_lane/rnn_real_tiny_start` (policy v21): the loop over every cell with a test of one cell that
+accepts none, and the soundness theorem in the form the service asks for. It is what a minimal-knowledge run
+is shown.
+
+`examples/open_lane/rnn_real_cells` (maximum knowledge since policy v21): the checker runs `I.rcell` on every
+cell; its soundness theorem is
 `rnn_tiny_run`'s, word for word, with `Correct` replaced by `CellRight` and `numCorrect` by `numCellsRight`,
 and `cellsBound_of_le` at the end. It is the statement the service will ask for:
 

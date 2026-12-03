@@ -1,5 +1,6 @@
 import Protected.N_rnn2nd_real_tiny_k8_s0
 import CompactCheck.SpecReal
+import CompactCheck.CellRule
 import CompactCheck.CountedOps
 
 /-!

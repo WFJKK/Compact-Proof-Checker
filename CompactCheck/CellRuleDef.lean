@@ -1,12 +1,13 @@
 import CompactCheck.GeneralRealDef
 import CompactCheck.CountedGeneral
 import CompactCheck.TaskRealDef
+import CompactCheck.BinTables
 
 /-!
 # The rule for one cell of real inputs, as a counted operation (the computation)
 
-What the rule is and why is in `CellRule.lean`, with the proof that it is right. Here: the table of
-cut-point bounds in the weights, the box of a cell, the rule, its charge (twice the single rule's price of
+What the rule is and why is in `CellRule.lean`, with the proof that it is right. Here: the box of a cell
+(from the table of cut-point bounds in the weights, `BinTables.lean`), the rule, its charge (twice the single rule's price of
 each operation of the network, a lower and an upper bound, and the final comparison), and the counted
 operation `CostM.rcell`.
 
@@ -14,12 +15,6 @@ This file uses only core Lean.
 -/
 
 namespace CompactCheck
-
-/-- The weights' table of bounds of the cut points: the tensors `bin_lo` and `bin_hi`. -/
-def binTables (w : Weights Rat) : Option (Array Rat × Array Rat) :=
-  match List.lookup "bin_lo" w, List.lookup "bin_hi" w with
-  | some lo, some hi => some (lo.data, hi.data)
-  | _, _ => none
 
 /-- The box that holds the cell `c` whatever the cut points within the table: position `p` between the lower
     bound of cut point `c[p]` and the upper bound of cut point `c[p] + 1`. `none` for a cell with an end

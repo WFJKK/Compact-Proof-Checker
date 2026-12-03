@@ -10,3 +10,8 @@ CompactCheck.Interp.ginterval
 # CostM.gtokenIntervals_correct (23 October 2026). The rows that depend on their token alone are charged once
 # per call, as cost-v3 charges them once per proof.
 CompactCheck.Interp.gtokenIntervals
+#
+# The rule for one cell of a network on real inputs: CostM.rcell, soundness CostM.rcell_correct (1 December
+# 2026; on the base list until policy v21, 3 December 2026). It bounds the network over a cell's box, so it is a
+# rule about the network for a group of inputs, supplied rather than found, like the two above.
+CompactCheck.Interp.rcell

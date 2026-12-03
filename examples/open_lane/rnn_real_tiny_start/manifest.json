@@ -1,0 +1,5 @@
+{"schema": "open-lane-candidate-v1", "candidate_id": "rnn-real-tiny-start", "model": "tests/rnn2nd_real_tiny",
+ "network": "rnn2nd_real_tiny-k8-s0",
+ "modules": ["Candidate/RnnRealTinyStart.lean"],
+ "scored": {"run": "compiled", "checker": "Candidate.RnnRealTinyStart.D", "sound": "Candidate.RnnRealTinyStart.D_sound",
+            "certificate": []}}

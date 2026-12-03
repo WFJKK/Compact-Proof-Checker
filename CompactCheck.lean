@@ -3,6 +3,8 @@ import CompactCheck.Walk
 import CompactCheck.Counted
 import CompactCheck.CountedCheck
 import CompactCheck.CountedOps
+import CompactCheck.RangeOps
+import CompactCheck.Ranges
 import CompactCheck.CountedGeneral
 import CompactCheck.CountedGeneralSound
 import CompactCheck.LinAlg
@@ -54,6 +56,8 @@ import CompactCheck.TaskReal
 import CompactCheck.CorrectReal
 import CompactCheck.GeneralRealDef
 import CompactCheck.GeneralReal
+import CompactCheck.BinTables
+import CompactCheck.CutPoints
 import CompactCheck.CellRuleDef
 import CompactCheck.CellRule
 import CompactCheck.CellCount

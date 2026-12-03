@@ -1,5 +1,6 @@
 import RealNet
 import CompactCheck.SpecReal
+import CompactCheck.CellRule
 import CompactCheck.CountedOps
 
 /-!

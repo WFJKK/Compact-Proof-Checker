@@ -3,13 +3,16 @@ import CompactCheck.GeneralReal
 import CompactCheck.Bins
 import CompactCheck.CorrectReal
 import CompactCheck.CellRuleDef
+import CompactCheck.CellCount
 
 /-!
 # The rule for one cell of real inputs: it is right
 
 On a network with real inputs the smallest thing a checker can certify is a cell: one bin per position
-(`Normal.lean`). `CostM.rcell g task c` is to such a network what `CostM.gsingle` is to a network on tokens:
-the supplied rule for one unit of the count.
+(`Normal.lean`). `CostM.rcell g task c` is a ready-made rule for one cell. Since policy v21 (3 December 2026) it
+is a maximum-knowledge rule, like the rules for groups of inputs on tokens: it applies bounds to the network,
+which a minimal-knowledge proof does itself, with the arithmetic of `Ranges.lean`. The price of a cell in a
+network's brute-force cost B is this rule's charge.
 
 The cut points between the bins are not rational; the weights hold rational bounds of them (`bin_lo`,
 `bin_hi`: entry `j - 1` bounds cut point `j`). The rule takes the box that holds the cell whatever the cut
@@ -23,16 +26,13 @@ It is charged twice the single rule's price of each operation (a lower and an up
 comparison.
 
 `realCell_correct`: a cell the rule accepts has every input answered correctly, for every choice of cut
-points within the table's bounds, in increasing order. With `Normal.cells_le_measure` that is the count.
+points within the table's bounds (`WithinTable`, CutPoints.lean), in increasing order. That is `CellRight`
+(CellCount.lean): `CostM.rcell_cellRight`. With `Normal.cells_le_measure` that is the count.
 -/
 
 namespace CompactCheck
 
 open CompactCheck.Normal
-
-/-- Cut points within a table's bounds: entry `j - 1` of the two arrays bounds cut point `j`. -/
-def WithinTable (K : ℕ) (lo hi : Array ℚ) (q : ℕ → ℝ) : Prop :=
-  ∀ j, 0 < j → j < K → ((lo.getD (j - 1) 0 : ℚ) : ℝ) ≤ q j ∧ q j ≤ ((hi.getD (j - 1) 0 : ℚ) : ℝ)
 
 /-- **Every input of a cell the rule accepts is answered correctly**, for every choice of cut points within
     the table's bounds, in increasing order. -/
@@ -129,6 +129,16 @@ theorem rcell_correct {g : Graph} {task : RTask} {c : List Nat} {env : Env} {cst
         obtain ⟨rfl, -⟩ := h'
         refine ⟨t.1, t.2, rfl, fun q hq hinc x hlen hx => ?_⟩
         exact realCell_correct hdw (realCellRun_realCell hr) hq hinc hlen hx
+
+/-- A cell `rcell` accepts is right. -/
+theorem rcell_cellRight {g : Graph} {task : RTask} {c : List Nat} {env : Env} {cst cst' : Cost}
+    (h : (rcell g task c).run env cst = some (true, cst')) : CellRight g env.weights task c := by
+  obtain ⟨lo, hi, ht, hr⟩ := rcell_correct h
+  intro lo' hi' ht' q hq hinc x hlen hx
+  rw [ht] at ht'
+  simp only [Option.some.injEq, Prod.mk.injEq] at ht'
+  obtain ⟨rfl, rfl⟩ := ht'
+  exact hr q hq hinc x hlen hx
 
 end CostM
 

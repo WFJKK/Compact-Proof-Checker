@@ -3,6 +3,7 @@ import CompactCheck.Json
 import CompactCheck.Spec
 import CompactCheck.CountedOps
 import CompactCheck.QuantileTest
+import CompactCheck.RangeOps
 
 set_option linter.style.longLine false
 

@@ -1,6 +1,8 @@
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.List.OfFn
-import CompactCheck.CellRule
+import CompactCheck.BinTables
+import CompactCheck.CutPoints
+import CompactCheck.CorrectReal
 
 /-!
 # Counting cells
@@ -31,16 +33,6 @@ open Classical in
 /-- The number of cells on which the network answers every real input correctly. -/
 noncomputable def numCellsRight (g : Graph) (w : Weights ℚ) (task : RTask) : Nat :=
   (allInputs task.space).countP fun c => decide (CellRight g w task c)
-
-/-- A cell `rcell` accepts is right. -/
-theorem CostM.rcell_cellRight {g : Graph} {task : RTask} {c : List Nat} {env : Env} {cst cst' : Cost}
-    (h : (CostM.rcell g task c).run env cst = some (true, cst')) : CellRight g env.weights task c := by
-  obtain ⟨lo, hi, ht, hr⟩ := CostM.rcell_correct h
-  intro lo' hi' ht' q hq hinc x hlen hx
-  rw [ht] at ht'
-  simp only [Option.some.injEq, Prod.mk.injEq] at ht'
-  obtain ⟨rfl, rfl⟩ := ht'
-  exact hr q hq hinc x hlen hx
 
 /-! ## The list of all inputs of a space -/
 
