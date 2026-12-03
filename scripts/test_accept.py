@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -754,7 +755,10 @@ def test_the_preview_says_why_the_last_bits_test_could_not_say_anything(work, tm
                                     env={**os.environ, "ACCEPT_PREVIEW_LAST_BITS_S": "10"}).stdout)
     lb = out["scoring_preview"]["last_bits"]
     assert out["ok"] is True and lb["passes"] is None, out
-    assert "not run to the end" in lb["reason"] and "did not finish within 10 s" in lb["reason"], lb
+    # the runs get what the preview's 10 s leave once the checker's machine code is built: 10 s on a fast machine,
+    # a second or two less on a slow one (3 December 2026: 9 s on two cores)
+    given = re.search(r"did not finish within (\d+) s", lb["reason"])
+    assert "not run to the end" in lb["reason"] and given and 7 <= int(given.group(1)) <= 10, lb
     assert "on the network" in lb["reason"] or "on copy" in lb["reason"], lb
     if "on copy" in lb["reason"]:  # the run on the network was made: its count and bill are shown, and the length
         assert lb["count"] is not None, lb
