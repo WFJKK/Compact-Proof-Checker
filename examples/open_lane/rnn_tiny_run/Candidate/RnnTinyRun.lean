@@ -7,8 +7,9 @@ import CompactCheck.CountedGeneralSound
 # A scored open-lane proof on a recurrent network with ReLU whose run the service makes: brute force through `gsingle`
 
 The checker and the soundness theorem of `attn_max2_tiny_run`, on another architecture (policy v16): a
-recurrent network with one layer of 4 units, a ReLU and no biases, reading 3 tokens of 4 values each, on the
-position of the second-largest token (`tests/rnn2nd_tiny` of the pipeline, 64 inputs). The checker runs the
+recurrent network with one layer of 4 units, a ReLU and no biases, reading 3 tokens of 4 values each
+(`tests/rnn2nd_tiny` of the pipeline, 64 inputs; which output is correct is the task's label function to say,
+`task.label`). The checker runs the
 counted single rule for general networks (`I.gsingle`: the general checker's exact forward pass, charged as
 cost-v3 charges a single leaf, a ReLU one per entry) on every input and counts the passes. There is no instance
 theorem and no claimed count: the manifest says `"run": "compiled"`, the kernel checks `D_sound`, and the

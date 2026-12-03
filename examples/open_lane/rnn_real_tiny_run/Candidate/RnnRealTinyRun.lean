@@ -6,10 +6,10 @@ import CompactCheck.CountedOps
 # A scored open-lane proof on a network that reads real numbers: the rule for one cell on every cell
 
 The input is three real numbers, each from the standard normal distribution; the network is a recurrent one
-with one layer of 4 units, a ReLU and no biases (`tests/rnn2nd_real_tiny` of the pipeline, on the position of
-the second-largest number). A count is a number of cells: each number's line is cut into 8 bins of equal
-probability, a cell is one bin per position (512 cells), and a cell counts only if the network answers every
-real input in it correctly. A count `n` claims
+with one layer of 4 units, a ReLU and no biases (`tests/rnn2nd_real_tiny` of the pipeline; which output is
+correct is the task's label function to say, `task.label`). A count is a number of cells: each number's line is
+cut into 8 bins of equal probability, a cell is one bin per position (512 cells), and a cell counts only if the
+network answers every real input in it correctly. A count `n` claims
 
     n / 8 ^ 3  ≤  P(the network answers correctly).
 

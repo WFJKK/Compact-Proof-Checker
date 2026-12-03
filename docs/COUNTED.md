@@ -763,7 +763,11 @@ does for a lemma). The service
    as many at once as the machine has cores (policy v17; before, one process made them one after another).
    Since policy v18 the candidate's own code runs as machine code where the service can build a library of it
    (`native_library` in `scripts/accept.py`; the receipt's run step says `code: native` or `interpreted`
-   and why). The count and the bill do not depend on it.
+   and why). The count and the bill do not depend on it. The library holds the candidate's modules and the
+   protected ones; every other function is the runner's, found when the library is loaded. For a function the
+   candidate's code names and the runner does not hold (a definition on real numbers that only the proof
+   uses calls Mathlib's, say) the library has a stand-in that ends the run; a run that reaches one is made
+   again interpreted. On macOS the library is linked so that it asks the loader for no library of Lean's.
 
 Measured on the cloud machine (2 cores, 6 GB for a process), the same checkers both ways:
 

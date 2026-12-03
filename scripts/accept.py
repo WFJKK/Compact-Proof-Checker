@@ -212,6 +212,15 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # before this version), a library that cannot be loaded, or a native run that ends without a result, and the
 # runs are made interpreted. Only a native run out of time is not repeated. ACCEPT_NATIVE=0 turns it off.
 # What is trusted for a count grows by the C compiler, as it already was for the runner and the library.
+# 3 December 2026 (the policy is unchanged): two things had kept the library from being loaded. On macOS leanc
+# names Lean's Lake library on the link line of a shared library and the linker records it as one to load,
+# which the runner cannot give: the link now leaves out the libraries that give the library no symbol
+# (-dead_strip_dylibs), and a library that still asks for one is not used. And a candidate's module may hold
+# definitions its proof uses and its checker never runs (on real numbers, say) whose compiled code calls
+# functions the runner does not hold, since the runner holds the code of the modules its own program imports,
+# not of all the library and Mathlib: the library now has a stand-in for each such function, which ends the
+# run if it is ever reached (native_stand_ins), and the interpreted run then decides as before. Until then every
+# run of such a proof was made interpreted, on Linux too (the locked proof of rnn-2nd-argmax3-real-ptl-1).
 # v19 (1 December 2026): networks whose inputs cannot be listed. The export finds a model folder's task among
 # the Lean tasks by comparing labels, on every input until now. Ten positions of 1,024 values are 2^100 inputs
 # (the pipeline's models/rnn-2nd-argmax10): above 2^31 inputs the labels are compared on inputs drawn with a
@@ -1213,6 +1222,116 @@ def native_stubs(texts: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# What a program or a library holds and what it looks up when it is loaded, read from the file itself: the box's
+# toolchain has a compiler and a linker and no tool that lists symbols.
+
+def elf_symbols(data: bytes) -> dict:
+    """The dynamic symbols of a 64-bit little-endian ELF file (Linux): {"defined": the names it gives to what
+    is loaded with it, "undefined": the names it looks up, "libraries": []}."""
+    import struct
+
+    if data[:6] != b"\x7fELF\x02\x01":
+        raise ValueError("not a 64-bit little-endian ELF file")
+    shoff, = struct.unpack_from("<Q", data, 0x28)
+    shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
+    if shnum == 0 and shoff:  # more sections than the header's field holds: the first section's size says
+        shnum, = struct.unpack_from("<Q", data, shoff + 0x20)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
+    defined, undefined = set(), set()
+    for _, kind, _, _, offset, size, link, _, _, entsize in sections:
+        if kind != 11 or not entsize:  # SHT_DYNSYM
+            continue
+        strings = sections[link]
+        table = data[strings[4]: strings[4] + strings[5]]
+        for name, info, _, shndx, _, _ in struct.iter_unpack("<IBBHQQ", data[offset: offset + size - size % entsize]):
+            if not name:
+                continue
+            text = table[name: table.index(b"\0", name)].decode("utf-8", "replace")
+            if shndx == 0:
+                undefined.add(text)
+            elif info >> 4 in (1, 2, 10):  # global, weak, unique
+                defined.add(text)
+    return {"defined": defined, "undefined": undefined, "libraries": []}
+
+
+def macho_symbols(data: bytes) -> dict:
+    """The symbols of a 64-bit Mach-O file (macOS), as C names (without the leading underscore): {"defined": the
+    names it gives to what is loaded with it (external, not private), "undefined": the names it looks up,
+    "libraries": the libraries it asks the loader for}."""
+    import struct
+
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        raise ValueError("not a 64-bit Mach-O file")
+    ncmds, = struct.unpack_from("<I", data, 16)
+    defined, undefined, libraries = set(), set(), []
+
+    def text(table_offset: int, at: int) -> str:
+        return data[table_offset + at: data.index(b"\0", table_offset + at)].decode("utf-8", "replace")
+
+    off = 32
+    for _ in range(ncmds):
+        cmd, size = struct.unpack_from("<II", data, off)
+        if cmd in (0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023):  # a library to load: plain, weak, re-exported, lazy, upward
+            libraries.append(text(off, struct.unpack_from("<I", data, off + 8)[0]))
+        elif cmd == 0x2:  # LC_SYMTAB
+            symoff, nsyms, stroff, _ = struct.unpack_from("<IIII", data, off + 8)
+            for strx, kind, _, _, _ in struct.iter_unpack("<IBBHQ", data[symoff: symoff + 16 * nsyms]):
+                if kind & 0xE0 or not kind & 0x01:  # a debugging entry, or not external
+                    continue
+                name = text(stroff, strx)
+                name = name[1:] if name.startswith("_") else name
+                if kind & 0x0E == 0:
+                    undefined.add(name)
+                elif kind & 0x0E == 0x0E and not kind & 0x10:  # defined in a section, not private
+                    defined.add(name)
+        off += size
+    return {"defined": defined, "undefined": undefined, "libraries": libraries}
+
+
+_symbols: dict[tuple, dict] = {}
+
+
+def binary_symbols(path: Path) -> dict:
+    """elf_symbols or macho_symbols of a file, by what the file is; kept for the file as it is now."""
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in _symbols:
+        data = path.read_bytes()
+        _symbols[key] = macho_symbols(data) if data[:4] == b"\xcf\xfa\xed\xfe" else elf_symbols(data)
+    return _symbols[key]
+
+
+LEAN_SYMBOL = re.compile(r"^(l_|lp_|lean_)")  # Lean's compiled definitions, a package's, and Lean's runtime
+C_FUNCTION = re.compile(r"^(?!extern\b)[A-Za-z_][\w \*]*?[ \*](\w+)\([^;{}()]*\);", re.M)
+SYSTEM_LIBRARIES = ("/usr/lib/", "/System/Library/")
+
+
+def native_missing(lib: Path, runner: Path) -> list[str]:
+    """The names of Lean's that a native library looks up when it is loaded and the runner does not hold."""
+    return sorted(n for n in binary_symbols(lib)["undefined"] - binary_symbols(runner)["defined"] if LEAN_SYMBOL.match(n))
+
+
+def native_stand_ins(names: list[str], texts: list[str]) -> str:
+    """C that defines the functions `names`, which the candidate's C calls and the runner does not hold, so that
+    the library can be loaded. The runner holds the compiled code of the modules its own program imports, not of
+    all the library and Mathlib; a candidate's module may hold a definition its proof uses and its checker
+    never runs (on real numbers, say) whose compiled code calls one of the others. A stand-in ends the process:
+    a run that reaches one has no result and is made again interpreted. Hidden, so that nothing but this
+    library's own code finds it. Only for functions: a name that is data (`extern`) has no stand-in, and the
+    library is not built."""
+    functions = {name for text in texts for name in C_FUNCTION.findall(text)}
+    not_functions = [n for n in names if n not in functions]
+    if not_functions:
+        raise RuntimeError(f"the candidate's code reads {not_functions[0]}"
+                           + (f" and {len(not_functions) - 1} more" if len(not_functions) > 1 else "")
+                           + ", which the runner does not hold and which is not a function")
+    lines = ["#include <lean/lean.h>"]
+    for name in names:
+        lines.append(f'__attribute__((visibility("hidden"))) void {name}(void) '
+                     f'{{ lean_internal_panic("native: the runner does not hold {name}"); }}')
+    return "\n".join(lines) + "\n"
+
+
 def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: dict, mode: str, lean: Path, work: Path,
                    timeout_s: float) -> tuple[Path | None, str, float]:
     """A shared library of the candidate's compiled code as machine code (policy v18), for `acceptcheck probe
@@ -1220,8 +1339,9 @@ def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: di
     code it interprets, and compile_module keeps that C; here the toolchain's own C compiler (leanc) turns the
     C of the candidate's modules, and of the protected modules they import, into one library, in the box. The
     library holds no code but theirs: the library's functions and Lean's are the runner's, found when it is
-    loaded. Nothing here may cost a proof its run: whatever goes wrong, the answer is None and the checker is
-    run interpreted, as before."""
+    loaded; for a function the runner does not hold the library has a stand-in that ends the run
+    (native_stand_ins). Nothing here may cost a proof its run: whatever goes wrong, the answer is None and the
+    checker is run interpreted, as before."""
     t0 = time.time()
     try:
         texts: dict[str, str] = {}
@@ -1246,12 +1366,22 @@ def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: di
                 texts[pm] = found[0].read_text()
                 more = True
         flags = ["-c", "-O3", "-DNDEBUG", "-DLEAN_EXPORTING", "-fPIC"]
+        # The library's own symbols apart, every symbol is the runner's and is looked up when the library is
+        # loaded (macOS: asked for by name; Linux: -z now, so that one the runner lacks stops the load, not a run).
+        # On macOS leanc also names Lean's Lake library and the C++ library on the link line, and the linker
+        # records every library named as one to load, used or not (on Linux leanc names them "as needed"). The
+        # runner has no Lake library to load, so the load failed there ("Library not loaded:
+        # @rpath/libLake_shared.dylib", every run of 3 December 2026): -dead_strip_dylibs leaves out the
+        # libraries that give the library no symbol.
+        link_flags = ["-Wl,-undefined,dynamic_lookup", "-Wl,-dead_strip_dylibs"] if sys.platform == "darwin" \
+            else ["-Wl,-z,now"]
         units = {**texts, "(initializers)": native_stubs(list(texts.values()))}
         digest = {name: sha256_text(" ".join(flags) + "\n" + text)[:20] for name, text in units.items()}
         ndir = ws / "out" / "native"
         ndir.mkdir(parents=True, exist_ok=True)
-        lib = ndir / ("libchecker-" + sha256_text("\n".join(sorted(digest.values())))[:20] +
-                      (".dylib" if sys.platform == "darwin" else ".so"))
+        runner = acceptcheck_binary()
+        made = sha256_text("\n".join(sorted(digest.values()) + link_flags + [str(runner.stat().st_mtime_ns), str(runner.stat().st_size)]))[:20]
+        lib = ndir / ("libchecker-" + made + (".dylib" if sys.platform == "darwin" else ".so"))
         if lib.exists():
             return lib, f"native library of {len(texts)} modules (built before)", 0.0
         root = toolchain_root(lean)
@@ -1277,15 +1407,33 @@ def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: di
 
         with ThreadPoolExecutor(max_workers=probe_workers(len(units))) as pool:
             objs = list(pool.map(obj, sorted(units)))
-        # The library's own symbols apart, every symbol is the runner's and is looked up when the library is
-        # loaded (macOS: asked for by name; Linux: -z now, so that one the runner lacks stops the load, not a run)
-        link = [str(leanc), "-shared", "-o", str(lib)] + [str(o) for o in objs] + \
-            (["-Wl,-undefined,dynamic_lookup"] if sys.platform == "darwin" else ["-Wl,-z,now"])
-        r = run_boxed(ws, link, env, mode, left(), read, job="job-link", setup=False, tools=tools)
-        if r["timed_out"] or r["rc"] != 0 or not lib.exists():
-            lib.unlink(missing_ok=True)
-            raise RuntimeError("the library did not link: " + (r["stderr"] or r["stdout"])[-300:])
-        return lib, f"native library of {len(texts)} modules", round(time.time() - t0, 1)
+        draft = ndir / ("draft-" + lib.name)  # the library takes its name when it is whole
+
+        def link(objects: list[Path], job: str) -> None:
+            draft.unlink(missing_ok=True)
+            r = run_boxed(ws, [str(leanc), "-shared", "-o", str(draft)] + [str(o) for o in objects] + link_flags,
+                          env, mode, left(), read, job=job, setup=False, tools=tools)
+            if r["timed_out"] or r["rc"] != 0 or not draft.exists():
+                draft.unlink(missing_ok=True)
+                raise RuntimeError("the library did not link: " + (r["stderr"] or r["stdout"])[-300:])
+
+        link(objs, "job-link")
+        note = f"native library of {len(texts)} modules"
+        missing = native_missing(draft, runner)
+        if missing:  # functions the candidate's code calls and the runner does not hold: stand-ins, and link again
+            units["(stand-ins)"] = native_stand_ins(missing, list(texts.values()))
+            digest["(stand-ins)"] = sha256_text(" ".join(flags) + "\n" + units["(stand-ins)"])[:20]
+            link(objs + [obj("(stand-ins)")], "job-link-2")
+            still = native_missing(draft, runner)
+            if still:
+                raise RuntimeError(f"the library still looks up {still[0]}, which the runner does not hold")
+            note += f", with stand-ins for {len(missing)} functions the runner does not hold ({missing[0][:80]}" \
+                    + (", ..." if len(missing) > 1 else "") + ")"
+        asked = [d for d in binary_symbols(draft)["libraries"] if not d.startswith(SYSTEM_LIBRARIES)]
+        if asked:
+            raise RuntimeError(f"the library asks the loader for {asked[0]}, which the runner cannot give it")
+        os.replace(draft, lib)
+        return lib, note, round(time.time() - t0, 1)
     except Exception as exc:  # noqa: BLE001 (see the docstring: the interpreted run is always there)
         return None, f"no native library: {str(exc)[:400]}", round(time.time() - t0, 1)
 

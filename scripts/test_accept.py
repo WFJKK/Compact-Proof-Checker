@@ -967,6 +967,89 @@ def test_the_initializers_a_native_library_stands_in_for():
     assert "initialize_Protected_N__toy__s0" not in accept.native_stubs([a, b, "LEAN_EXPORT lean_object* initialize_Protected_N__toy__s0(uint8_t builtin) {\n}\n"])
 
 
+def test_stand_ins_are_for_functions_only():
+    """A function the candidate's C calls and the runner does not hold gets a hidden stand-in that ends the run;
+    data it reads gets none, and the library is not built."""
+    import accept
+
+    c = ("lean_object* lp_mathlib_f___boxed(lean_object*, lean_object*);\nuint8_t l_g(lean_object*);\n"
+         "extern lean_object* lp_mathlib_data;\nLEAN_EXPORT lean_object* l_Candidate_h(lean_object* x_1) {\n"
+         "return lean_alloc_closure((void*)(lp_mathlib_f___boxed), 2, 1);\n}\n")
+    text = accept.native_stand_ins(["l_g", "lp_mathlib_f___boxed"], [c])
+    for name in ("l_g", "lp_mathlib_f___boxed"):
+        assert f'__attribute__((visibility("hidden"))) void {name}(void) {{ lean_internal_panic(' in text
+    assert "l_Candidate_h" not in text and "lp_mathlib_data" not in text
+    with pytest.raises(RuntimeError, match="lp_mathlib_data, which the runner does not hold and which is not a function"):
+        accept.native_stand_ins(["lp_mathlib_data"], [c])
+
+
+def _toolchain_bin() -> Path:
+    import accept
+
+    return accept.toolchain_root(accept.lean_binary()) / "bin"
+
+
+def test_the_symbols_of_a_program_and_of_a_library_are_read_from_the_file(tmp_path):
+    """Linux: the runner's own names (it holds Lean's runtime and gives it to what it loads), and those of a
+    library built here with the toolchain's compiler: what it defines, and what it looks up when loaded."""
+    import accept
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("an ELF file is a Linux file")
+    runner = accept.binary_symbols(accept.acceptcheck_binary())
+    assert {"lean_alloc_object", "lean_nat_big_mul", "lean_internal_panic"} <= runner["defined"]
+    assert len(runner["defined"]) > 10000 and runner["libraries"] == []
+    (tmp_path / "a.c").write_text("extern long lp_x_thing(long);\nextern long lean_nat_big_mul(long);\n"
+                                  "__attribute__((visibility(\"default\"))) long user(long x) { return lp_x_thing(x) + lean_nat_big_mul(x); }\n"
+                                  "long kept_inside(long x) { return x; }\n")  # leanc hides what is not marked
+    r = subprocess.run([str(_toolchain_bin() / "leanc"), "-shared", "-fPIC", "-o", str(tmp_path / "liba.so"), str(tmp_path / "a.c")],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    lib = accept.binary_symbols(tmp_path / "liba.so")
+    assert "user" in lib["defined"] and "kept_inside" not in lib["defined"]
+    assert {"lp_x_thing", "lean_nat_big_mul"} <= lib["undefined"]
+    assert accept.native_missing(tmp_path / "liba.so", accept.acceptcheck_binary()) == ["lp_x_thing"]
+
+
+def test_a_macos_library_asks_the_loader_for_no_library_of_leans(tmp_path):
+    """3 December 2026, on the Mac: every native library asked the loader for @rpath/libLake_shared.dylib, which
+    leanc names on the link line of a shared library and macOS's linker records whether the library uses it or
+    not; the runner cannot give it, so every run was made interpreted. Reproduced here with the toolchain's own
+    compiler and linker making macOS files: a library named on the link line and not used is asked for, and
+    with -dead_strip_dylibs (what native_library passes on macOS) it is not. The names are read from the file."""
+    import accept
+
+    clang, lld = _toolchain_bin() / "clang", _toolchain_bin() / "ld.lld"
+    if not sys.platform.startswith("linux") or not clang.exists() or not lld.exists():
+        pytest.skip("needs the Linux toolchain's clang and lld, which also make macOS files")
+    (tmp_path / "a.c").write_text("extern long lean_thing(long);\nlong user(long x) { return lean_thing(x) + 1; }\n")
+    (tmp_path / "f.c").write_text("int fake_unused(void) { return 1; }\n")
+    (tmp_path / "libSystem.tbd").write_text(
+        "--- !tapi-tbd\ntbd-version:     4\ntargets:         [ arm64-macos ]\ninstall-name:    '/usr/lib/libSystem.B.dylib'\n"
+        "exports:\n  - targets:         [ arm64-macos ]\n    symbols:         [ dyld_stub_binder ]\n...\n")
+
+    def run(cmd):
+        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=300, cwd=tmp_path)
+        if r.returncode != 0 and "unknown target" in r.stderr + r.stdout:
+            pytest.skip("this toolchain's compiler does not make macOS files")
+        assert r.returncode == 0, r.stderr + r.stdout
+
+    for name in ("a", "f"):
+        run([clang, "--target=arm64-apple-macos13", "-ffreestanding", "-fPIC", "-c", f"{name}.c", "-o", f"{name}.o"])
+    dylib = [lld, "-flavor", "darwin", "-dylib", "-arch", "arm64", "-platform_version", "macos", "13.0", "13.0", "-L."]
+    run(dylib + ["-o", "libfake.dylib", "-install_name", "@rpath/libfake.dylib", "f.o", "-lSystem"])
+    run(dylib + ["-o", "before.dylib", "a.o", "-undefined", "dynamic_lookup", "-lfake", "-lSystem"])
+    run(dylib + ["-o", "after.dylib", "a.o", "-undefined", "dynamic_lookup", "-dead_strip_dylibs", "-lfake", "-lSystem"])
+    before, after = accept.binary_symbols(tmp_path / "before.dylib"), accept.binary_symbols(tmp_path / "after.dylib")
+    assert before["libraries"] == ["@rpath/libfake.dylib", "/usr/lib/libSystem.B.dylib"]
+    assert after["libraries"] == ["/usr/lib/libSystem.B.dylib"]
+    assert [d for d in after["libraries"] if not d.startswith(accept.SYSTEM_LIBRARIES)] == []
+    for lib in (before, after):
+        assert "user" in lib["defined"] and "lean_thing" in lib["undefined"]
+    with pytest.raises(ValueError):
+        accept.elf_symbols((tmp_path / "after.dylib").read_bytes())
+
+
 def test_the_run_by_native_code_gives_what_the_interpreted_run_gives(work):
     """Policy v18, on examples/open_lane/rnn_tiny_run: the same submission with the candidate's code run as
     machine code and interpreted (ACCEPT_NATIVE=0) is accepted with the same count, bill, length and last-bits

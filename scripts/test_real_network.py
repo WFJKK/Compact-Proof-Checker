@@ -359,3 +359,39 @@ def test_a_development_compile_says_what_the_table_test_found(work, tmp_path):
     prev = out["scoring_preview"]
     assert prev["counted_language"] == "ok", prev
     assert prev["run"]["count"] > 0 and prev["run"]["bill"] % LEAF == 0
+
+
+REALS = """import Protected.N_rnn2nd_real_tiny_k8_s0
+import CompactCheck.SpecReal
+
+namespace Candidate.Reals
+
+open CompactCheck
+
+/-- A definition a proof might use and the checker never runs: on real numbers. Its compiled code calls
+    functions of Mathlib's whose compiled code the runner does not hold. -/
+def scaled (t : Tensor ℚ) (x : ℝ) (n : Nat) : ℝ := x * ((t.get 0 : ℚ) : ℝ) + (n : ℝ)
+
+end Candidate.Reals
+"""
+
+
+def test_a_module_that_names_a_function_the_runner_does_not_hold_still_runs_as_machine_code(work, tmp_path):
+    """3 December 2026: the locked proof of rnn-2nd-argmax3-real-ptl-1 has definitions on real numbers that its
+    proof uses and its checker never runs. Their compiled code calls functions of Mathlib's that the runner does
+    not hold, so the library could not be loaded and every run of that proof was made interpreted. The library
+    now holds a stand-in for each such function, and the run is the candidate's machine code, with the same
+    count and bill as the interpreted run."""
+    d = variant(tmp_path, "reals", manifest={"modules": ["Candidate/RnnRealTinyRun.lean", "Candidate/Reals.lean"]})
+    (d / "Candidate" / "Reals.lean").write_text(REALS)
+    native, plain = submit(d, work), submit(d, work, env={"ACCEPT_NATIVE": "0"})
+    step = lambda r: [x for x in r["steps"] if x["step"] == "run"][0]
+    assert native["status"] == plain["status"] == "accepted", (native["reason"], plain["reason"])
+    assert step(plain)["code"] == "interpreted"
+    if sys.platform.startswith("linux"):
+        assert step(native)["code"] == "native", step(native)
+        assert "stand-ins for" in step(native)["native"] and "the runner does not hold" in step(native)["native"], step(native)
+    assert native["certified_count"] == plain["certified_count"] > 0
+    for key in ("bill", "length", "description_size"):
+        assert native["scoring"][key] == plain["scoring"][key], key
+    assert native["scoring"]["last_bits"]["runs"] == plain["scoring"]["last_bits"]["runs"]
