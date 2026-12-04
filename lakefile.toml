@@ -18,6 +18,12 @@ rev = "v4.35.0-rc4"
 [[lean_lib]]
 name = "CompactCheck"
 
+# General theorems that Mathlib lacks and that proofs about small networks use: weighted averages, softmax, ReLU,
+# ranges of linear maps, margins, norms. A library of its own: it imports Mathlib alone, names no network, and a
+# proof may import it as it may import Mathlib (docs/MECHLIB.md).
+[[lean_lib]]
+name = "MechLib"
+
 [[lean_exe]]
 name = "compactcheck"
 root = "Main"

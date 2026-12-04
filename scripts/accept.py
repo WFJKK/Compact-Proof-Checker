@@ -14,7 +14,8 @@ What happens, in order (every step's outcome is in the receipt):
 
 1. The manifest is checked: types, a claimed count that is a natural number, module paths under Candidate/
    with identifier names, no symbolic links. Module files may import only Candidate.* (among the submitted
-   modules), the submission's protected modules, CompactCheck.* and Mathlib.*.
+   modules), the submission's protected modules, CompactCheck.*, Mathlib.* and MechLib.* (the project's library
+   of general theorems, docs/MECHLIB.md).
 2. The network is exported from the pipeline's zoo with scripts/export_network.py (cached by network), and
    the protected modules are written by scripts/make_protected.py and compiled: the claim's,
    Protected.N_<network>_c<claimed>..., with the graph, the weights, the task and the target, and beside it
@@ -100,7 +101,7 @@ LEAN_PROJECT = HERE.parent
 SCHEMA = "open-lane-candidate-v1"
 RECEIPT_SCHEMA = "open-lane-receipt-v1"
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-TRUSTED_PREFIXES = ("CompactCheck.", "Mathlib.")
+TRUSTED_PREFIXES = ("CompactCheck.", "Mathlib.", "MechLib.")
 KINDS = ("performance", "auxiliary")  # a proof of Target, or a lemma: accepted with no count and no score
 COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of the pipeline): unchanged since the open lane began
 # the open lane's policy around those prices, versioned: what a checker may use for free and the budgets.
@@ -255,7 +256,13 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # the range functions. The price of a cell in B is unchanged (the pipeline's cost model), so lengths as shares
 # of B compare across the two versions. examples/open_lane/rnn_real_tiny_start is the worked example without
 # the rule: every cell, with a test that accepts none.
-POLICY_VERSION = "open-lane-policy-v21"
+# v22 (4 December 2026): a candidate may import MechLib, the project's library of general theorems
+# (docs/MECHLIB.md): weighted averages, softmax, ReLU, linear functions over a box, linear forms with an error,
+# margins, bounding a sum one variable at a time, the spread of a row through a product, and more. It is a Lake
+# library of its own beside CompactCheck, imports Mathlib alone, names no network, and is trusted as Mathlib is:
+# its modules are imported by the check, and its theorems rest on the standard axioms. It holds theorems only: no
+# counted operation, so nothing changes in what a checker may call or in any bill.
+POLICY_VERSION = "open-lane-policy-v22"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
@@ -663,7 +670,7 @@ def check_imports(text: str, module: str, modules: set[str], protected: list[str
             pass
         else:
             raise Reject(f"{module} imports {name}; allowed: the submitted Candidate modules, {', '.join(protected)}, "
-                         "CompactCheck.* and Mathlib.*")
+                         "CompactCheck.*, Mathlib.* and MechLib.*")
         imports.append(name)
     return imports
 

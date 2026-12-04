@@ -1,0 +1,17 @@
+import MechLib.Basic
+import MechLib.WeightedAverage
+import MechLib.Softmax
+import MechLib.MeanDiff
+import MechLib.RowSpread
+import MechLib.ReLU
+import MechLib.Boxes
+import MechLib.Affine
+import MechLib.Margins
+
+/-!
+# MechLib
+
+General theorems that Mathlib lacks and that proofs about small networks use. Every file is about
+numbers, finite sums and matrices: none names a network, a task or a checker. `docs/MECHLIB.md`
+lists the theorems file by file.
+-/
