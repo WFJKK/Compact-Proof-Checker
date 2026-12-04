@@ -25,6 +25,9 @@ the theorems below give such bounds from sums of entries, with no eigenvalue com
 * From a bound on `‖y‖²` to entries: two entries differ by at most `√(2 * N)`
   (`sq_sub_le_two_mul_of_sum_sq_le`, `sub_le_sqrt_of_sum_sq_le`), and one entry is at most `√N`
   (`abs_le_sqrt_of_sum_sq_le`).
+* Sums: `sum_sq_add_le` (the size of a sum of two vectors is at most the sum of the sizes) and
+  `sum_sq_add_le_of_le`: `σ₁(B + E) ≤ σ₁(B) + σ₁(E)`, the first of Weyl's inequalities for
+  singular values.
 * A matrix split as `B + E` (for example a low-rank part and the rest): the entries of the
   product are those of the `B` part plus those of the `E` part (`sum_add_mul`), so a difference
   of two entries is the `B` difference plus at most `√(2 * N)` (`sub_le_of_split`).
@@ -278,6 +281,49 @@ theorem sub_le_sqrt_of_sum_sq_le {s : Finset m} {y : m → ℝ} {i l : m}
     (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) :
     y i - y l ≤ Real.sqrt (2 * N) :=
   (le_abs_self _).trans (Real.abs_le_sqrt (sq_sub_le_two_mul_of_sum_sq_le hi hl hil h))
+
+/-- The size of a sum of two vectors is at most the sum of the sizes:
+`∑ (b + e)² ≤ (√(∑ b²) + √(∑ e²))²`. -/
+theorem sum_sq_add_le (s : Finset m) (b e : m → ℝ) :
+    ∑ i ∈ s, (b i + e i) ^ 2 ≤
+      (Real.sqrt (∑ i ∈ s, b i ^ 2) + Real.sqrt (∑ i ∈ s, e i ^ 2)) ^ 2 := by
+  have hb : 0 ≤ ∑ i ∈ s, b i ^ 2 := Finset.sum_nonneg fun i _ => sq_nonneg _
+  have he : 0 ≤ ∑ i ∈ s, e i ^ 2 := Finset.sum_nonneg fun i _ => sq_nonneg _
+  have hbe : ∑ i ∈ s, b i * e i ≤
+      Real.sqrt (∑ i ∈ s, b i ^ 2) * Real.sqrt (∑ i ∈ s, e i ^ 2) := by
+    rw [← Real.sqrt_mul hb]
+    exact (le_abs_self _).trans (Real.abs_le_sqrt (sq_sum_mul_le s b e))
+  have expand : ∑ i ∈ s, (b i + e i) ^ 2 =
+      ∑ i ∈ s, b i ^ 2 + 2 * ∑ i ∈ s, b i * e i + ∑ i ∈ s, e i ^ 2 := by
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  have sq : (Real.sqrt (∑ i ∈ s, b i ^ 2) + Real.sqrt (∑ i ∈ s, e i ^ 2)) ^ 2 =
+      ∑ i ∈ s, b i ^ 2
+        + 2 * (Real.sqrt (∑ i ∈ s, b i ^ 2) * Real.sqrt (∑ i ∈ s, e i ^ 2))
+        + ∑ i ∈ s, e i ^ 2 := by
+    rw [add_sq, Real.sq_sqrt hb, Real.sq_sqrt he]
+    ring
+  rw [expand, sq]
+  linarith
+
+/-- The largest singular value of a sum is at most the sum of the largest singular values: if
+`∑ b² ≤ β² * N` and `∑ e² ≤ η² * N`, then `∑ (b + e)² ≤ (β + η)² * N`. Here `b` and `e` are the
+products of two matrices with one vector `x`, and `N = ‖x‖²`. -/
+theorem sum_sq_add_le_of_le (s : Finset m) (b e : m → ℝ) {β η N : ℝ} (hβ : 0 ≤ β) (hη : 0 ≤ η)
+    (hN : 0 ≤ N) (hb : ∑ i ∈ s, b i ^ 2 ≤ β ^ 2 * N) (he : ∑ i ∈ s, e i ^ 2 ≤ η ^ 2 * N) :
+    ∑ i ∈ s, (b i + e i) ^ 2 ≤ (β + η) ^ 2 * N := by
+  have h1 : Real.sqrt (∑ i ∈ s, b i ^ 2) ≤ β * Real.sqrt N := by
+    calc Real.sqrt (∑ i ∈ s, b i ^ 2) ≤ Real.sqrt (β ^ 2 * N) := Real.sqrt_le_sqrt hb
+      _ = β * Real.sqrt N := by rw [Real.sqrt_mul (sq_nonneg β), Real.sqrt_sq hβ]
+  have h2 : Real.sqrt (∑ i ∈ s, e i ^ 2) ≤ η * Real.sqrt N := by
+    calc Real.sqrt (∑ i ∈ s, e i ^ 2) ≤ Real.sqrt (η ^ 2 * N) := Real.sqrt_le_sqrt he
+      _ = η * Real.sqrt N := by rw [Real.sqrt_mul (sq_nonneg η), Real.sqrt_sq hη]
+  calc ∑ i ∈ s, (b i + e i) ^ 2
+      ≤ (Real.sqrt (∑ i ∈ s, b i ^ 2) + Real.sqrt (∑ i ∈ s, e i ^ 2)) ^ 2 := sum_sq_add_le s b e
+    _ ≤ (β * Real.sqrt N + η * Real.sqrt N) ^ 2 :=
+        pow_le_pow_left₀ (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
+          (add_le_add h1 h2) 2
+    _ = (β + η) ^ 2 * N := by rw [← add_mul, mul_pow, Real.sq_sqrt hN]
 
 /-- The product with a matrix split in two parts is the sum of the products with the parts. -/
 theorem sum_add_mul (t : Finset n) (b e x : n → ℝ) :

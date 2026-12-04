@@ -12,7 +12,7 @@ symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discr
 This library adds what Mathlib lacks.
 
 
-145 declarations in 13 files.
+166 declarations in 16 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -64,6 +64,34 @@ This library adds what Mathlib lacks.
 - `le_of_convexOn_of_corners`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} {M : ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) (hM : ∀ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) → f y ≤ M) : f x ≤ M`
 - `exists_corner_le_of_concaveOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConcaveOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f y ≤ f x`
 
+## `MechLib/Fourier.lean`: Waves over a whole period
+
+- `sum_cos_period_eq_zero`: `{n : ℕ} {m : ℤ} (hn : 0 < n) (hm : ¬(n : ℤ) ∣ m) (b : ℝ) : ∑ k ∈ range n, Real.cos (2 * Real.pi * m / n * k + b) = 0`
+- `cos_mul_cos`: `(x y : ℝ) : Real.cos x * Real.cos y = (Real.cos (x - y) + Real.cos (x + y)) / 2`
+- `sin_mul_sin`: `(x y : ℝ) : Real.sin x * Real.sin y = (Real.cos (x - y) - Real.cos (x + y)) / 2`
+- `sin_mul_cos`: `(x y : ℝ) : Real.sin x * Real.cos y = (Real.sin (x + y) + Real.sin (x - y)) / 2`
+- `sum_cos_sq_period`: `{n : ℕ} {m : ℤ} (hn : 0 < n) (hm : ¬(n : ℤ) ∣ 2 * m) (b : ℝ) : ∑ k ∈ range n, Real.cos (2 * Real.pi * m / n * k + b) ^ 2 = n / 2`
+
+## `MechLib/Gaussian.lean`: The standard normal distribution: tails, and GELU
+
+- `normalCdf` (definition): `(x : ℝ) : ℝ`
+- `normalCdf_def`: `(x : ℝ) : normalCdf x = (gaussianReal 0 1).real (Set.Iic x)`
+- `normalCdf_nonneg`: `(x : ℝ) : 0 ≤ normalCdf x`
+- `normalCdf_le_one`: `(x : ℝ) : normalCdf x ≤ 1`
+- `stdNormal_real_Ici_le`: `{a : ℝ} (ha : 0 ≤ a) : (gaussianReal 0 1).real (Set.Ici a) ≤ Real.exp (-(a ^ 2) / 2)`
+- `stdNormal_real_Iic_neg_le`: `{a : ℝ} (ha : 0 ≤ a) : (gaussianReal 0 1).real (Set.Iic (-a)) ≤ Real.exp (-(a ^ 2) / 2)`
+- `normalCdf_neg_le`: `{a : ℝ} (ha : 0 ≤ a) : normalCdf (-a) ≤ Real.exp (-(a ^ 2) / 2)`
+- `one_sub_normalCdf_le`: `{x : ℝ} (hx : 0 ≤ x) : 1 - normalCdf x ≤ Real.exp (-(x ^ 2) / 2)`
+- `mul_exp_neg_sq_le`: `(t : ℝ) : t * Real.exp (-(t ^ 2) / 2) ≤ Real.exp (-(1 / 2))`
+- `gelu` (definition): `(x : ℝ) : ℝ`
+- `gelu_def`: `(x : ℝ) : gelu x = x * normalCdf x`
+- `abs_gelu_sub_relu_le`: `(x : ℝ) : |gelu x - relu x| ≤ Real.exp (-(1 / 2))`
+
+## `MechLib/LowRank.lean`: How well a map of low rank can approximate
+
+- `exists_mem_ne_zero_apply_eq_zero`: `{K V W : Type*} [Field K] [AddCommGroup V] [Module K V] [AddCommGroup W] [Module K W] (B : V →ₗ[K] W) (U : Submodule K V) [FiniteDimensional K U] [FiniteDimensional K (LinearMap.range B)] (h : finrank K (LinearMap.range B) < finrank K U) : ∃ x ∈ U, x ≠ 0 ∧ B x = 0`
+- `exists_le_norm_sub_apply`: `{E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F] (A B : E →ₗ[ℝ] F) (U : Submodule ℝ E) [FiniteDimensional ℝ U] [FiniteDimensional ℝ (LinearMap.range B)] {σ : ℝ} (hU : ∀ x ∈ U, σ * ‖x‖ ≤ ‖A x‖) (hrank : finrank ℝ (LinearMap.range B) < finrank ℝ U) : ∃ x : E, x ≠ 0 ∧ σ * ‖x‖ ≤ ‖(A - B) x‖`
+
 ## `MechLib/Margins.lean`: Margins: when the largest output stays the largest
 
 - `lt_of_margin`: `{m : ℝ} (hm : 0 < m) (h : ∀ j, j ≠ c → m ≤ y c - y j) {j : ι} (hj : j ≠ c) : y j < y c`
@@ -105,6 +133,8 @@ This library adds what Mathlib lacks.
 - `sq_sub_le_two_mul_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : (y i - y l) ^ 2 ≤ 2 * N`
 - `abs_le_sqrt_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i : m} (hi : i ∈ s) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : |y i| ≤ Real.sqrt N`
 - `sub_le_sqrt_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : y i - y l ≤ Real.sqrt (2 * N)`
+- `sum_sq_add_le`: `(s : Finset m) (b e : m → ℝ) : ∑ i ∈ s, (b i + e i) ^ 2 ≤ (Real.sqrt (∑ i ∈ s, b i ^ 2) + Real.sqrt (∑ i ∈ s, e i ^ 2)) ^ 2`
+- `sum_sq_add_le_of_le`: `(s : Finset m) (b e : m → ℝ) {β η N : ℝ} (hβ : 0 ≤ β) (hη : 0 ≤ η) (hN : 0 ≤ N) (hb : ∑ i ∈ s, b i ^ 2 ≤ β ^ 2 * N) (he : ∑ i ∈ s, e i ^ 2 ≤ η ^ 2 * N) : ∑ i ∈ s, (b i + e i) ^ 2 ≤ (β + η) ^ 2 * N`
 - `sum_add_mul`: `(t : Finset n) (b e x : n → ℝ) : ∑ j ∈ t, (b j + e j) * x j = ∑ j ∈ t, b j * x j + ∑ j ∈ t, e j * x j`
 - `sub_le_of_split`: `{s : Finset m} {yb ye : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, ye p ^ 2 ≤ N) : (yb i + ye i) - (yb l + ye l) ≤ (yb i - yb l) + Real.sqrt (2 * N)`
 

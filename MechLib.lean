@@ -12,6 +12,9 @@ import MechLib.Rearrange
 import MechLib.Convexity
 import MechLib.Symmetry
 import MechLib.Activations
+import MechLib.Fourier
+import MechLib.LowRank
+import MechLib.Gaussian
 
 /-!
 # MechLib
