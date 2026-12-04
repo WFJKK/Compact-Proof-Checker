@@ -7,6 +7,11 @@ import MechLib.ReLU
 import MechLib.Boxes
 import MechLib.Affine
 import MechLib.Margins
+import MechLib.Norms
+import MechLib.Rearrange
+import MechLib.Convexity
+import MechLib.Symmetry
+import MechLib.Activations
 
 /-!
 # MechLib
