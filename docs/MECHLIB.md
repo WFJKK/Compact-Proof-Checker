@@ -1,0 +1,208 @@
+# MechLib: general theorems for proofs about small networks
+
+A Lake library of this project beside `CompactCheck`. It imports Mathlib alone and names no network, task or
+checker: every statement is about numbers, finite sums, functions and matrices. A proof may import it as it may
+import Mathlib (the acceptance service's policy v22), with `import MechLib.<File>` or `import MechLib` for all of
+it. Its theorems rest on the standard axioms.
+
+    lake build MechLib
+
+It holds theorems, not counted operations: what a checker may compute with, and at what price, is the counted
+language (`docs/COUNTED.md`), which this library does not touch.
+
+Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
+convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
+(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`), the rearrangement inequality
+(`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
+symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
+This library adds what Mathlib lacks.
+
+This file is written by `scripts/mechlib_index.py` from the sources.
+
+
+145 declarations in 13 files.
+
+
+## `MechLib/Activations.lean`: Other activation functions
+
+- `sigmoid` (definition): `(x : ℝ) : ℝ`
+- `sigmoid_def`: `(x : ℝ) : sigmoid x = 1 / (1 + Real.exp (-x))`
+- `sigmoid_pos`: `(x : ℝ) : 0 < sigmoid x`
+- `sigmoid_lt_one`: `(x : ℝ) : sigmoid x < 1`
+- `sigmoid_zero`: `: sigmoid 0 = 1 / 2`
+- `sigmoid_neg`: `(x : ℝ) : sigmoid (-x) = 1 - sigmoid x`
+- `sigmoid_le_sigmoid`: `{x y : ℝ} (h : x ≤ y) : sigmoid x ≤ sigmoid y`
+- `one_sub_sigmoid_le`: `(x : ℝ) : 1 - sigmoid x ≤ Real.exp (-x)`
+- `sigmoid_le_exp`: `(x : ℝ) : sigmoid x ≤ Real.exp x`
+- `tanh_eq_sigmoid`: `(x : ℝ) : Real.tanh x = 2 * sigmoid (2 * x) - 1`
+- `abs_tanh_lt_one`: `(x : ℝ) : |Real.tanh x| < 1`
+- `div_one_add_exp_le`: `{t : ℝ} (ht : 0 ≤ t) : t / (1 + Real.exp t) ≤ 1 / 3`
+- `silu` (definition): `(x : ℝ) : ℝ`
+- `silu_def`: `(x : ℝ) : silu x = x * sigmoid x`
+- `abs_silu_sub_relu_le`: `(x : ℝ) : |silu x - relu x| ≤ 1 / 3`
+
+## `MechLib/Affine.lean`: A quantity kept as a linear form plus an error
+
+- `abs_add_sub_add_le`: `{q₁ q₂ A₁ A₂ e₁ e₂ : ℝ} (h₁ : |q₁ - A₁| ≤ e₁) (h₂ : |q₂ - A₂| ≤ e₂) : |(q₁ + q₂) - (A₁ + A₂)| ≤ e₁ + e₂`
+- `abs_sub_sub_sub_le`: `{q₁ q₂ A₁ A₂ e₁ e₂ : ℝ} (h₁ : |q₁ - A₁| ≤ e₁) (h₂ : |q₂ - A₂| ≤ e₂) : |(q₁ - q₂) - (A₁ - A₂)| ≤ e₁ + e₂`
+- `abs_mul_sub_mul_le`: `{q A e : ℝ} (h : |q - A| ≤ e) (k : ℝ) : |k * q - k * A| ≤ |k| * e`
+- `le_of_abs_sub_le`: `{q A e : ℝ} (h : |q - A| ≤ e) : q ≤ A + e`
+- `ge_of_abs_sub_le`: `{q A e : ℝ} (h : |q - A| ≤ e) : A - e ≤ q`
+- `abs_relu_sub_affine_le`: `{l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) (hl0 : l ≤ 0) (hu0 : 0 ≤ u) (hlu : l < u) : |relu x - (u / (u - l) * x + -(u * l) / (u - l) / 2)| ≤ -(u * l) / (u - l) / 2`
+- `abs_relu_sub_le_of_abs_sub_le`: `{q A e l u : ℝ} (h : |q - A| ≤ e) (hl : l ≤ q) (hu : q ≤ u) (hl0 : l ≤ 0) (hu0 : 0 ≤ u) (hlu : l < u) : |relu q - (u / (u - l) * A + -(u * l) / (u - l) / 2)| ≤ -(u * l) / (u - l) / 2 + u / (u - l) * e`
+
+## `MechLib/Boxes.lean`: A linear function over a box
+
+- `mul_le_max_mul_add_min_mul`: `{a l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) : a * x ≤ max a 0 * u + min a 0 * l`
+- `max_mul_add_min_mul_le_mul`: `{a l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) : max a 0 * l + min a 0 * u ≤ a * x`
+- `sum_mul_le_of_mem_box`: `(hl : ∀ i ∈ s, l i ≤ x i) (hu : ∀ i ∈ s, x i ≤ u i) : ∑ i ∈ s, a i * x i ≤ ∑ i ∈ s, (max (a i) 0 * u i + min (a i) 0 * l i)`
+- `le_sum_mul_of_mem_box`: `(hl : ∀ i ∈ s, l i ≤ x i) (hu : ∀ i ∈ s, x i ≤ u i) : ∑ i ∈ s, (max (a i) 0 * l i + min (a i) 0 * u i) ≤ ∑ i ∈ s, a i * x i`
+- `sum_mul_upperCorner`: `(s : Finset ι) (a l u : ι → ℝ) : ∑ i ∈ s, a i * (if 0 ≤ a i then u i else l i) = ∑ i ∈ s, (max (a i) 0 * u i + min (a i) 0 * l i)`
+- `sum_mul_lowerCorner`: `(s : Finset ι) (a l u : ι → ℝ) : ∑ i ∈ s, a i * (if 0 ≤ a i then l i else u i) = ∑ i ∈ s, (max (a i) 0 * l i + min (a i) 0 * u i)`
+- `abs_sum_mul_sub_le`: `(h : ∀ i ∈ s, |x i - c i| ≤ r i) : |∑ i ∈ s, a i * x i - ∑ i ∈ s, a i * c i| ≤ ∑ i ∈ s, |a i| * r i`
+- `max_mul_add_min_mul_eq`: `(a l u : ℝ) : max a 0 * u + min a 0 * l = a * ((l + u) / 2) + |a| * ((u - l) / 2)`
+- `le_of_monotone_of_mem_box`: `{f : (ι → ℝ) → ℝ} (hf : Monotone f) {l x u : ι → ℝ} (hl : l ≤ x) (hu : x ≤ u) : f l ≤ f x ∧ f x ≤ f u`
+
+## `MechLib/Convexity.lean`: Convex functions on ranges and boxes
+
+- `le_max_of_convexOn_Icc`: `{f : ℝ → ℝ} {l u x : ℝ} (hf : ConvexOn ℝ (Icc l u) f) (hx : x ∈ Icc l u) : f x ≤ max (f l) (f u)`
+- `min_le_of_concaveOn_Icc`: `{f : ℝ → ℝ} {l u x : ℝ} (hf : ConcaveOn ℝ (Icc l u) f) (hx : x ∈ Icc l u) : min (f l) (f u) ≤ f x`
+- `box_eq_convexHull`: `{l u : ι → ℝ} (h : ∀ i, l i ≤ u i) : (univ.pi fun i => Icc (l i) (u i)) = convexHull ℝ (univ.pi fun i => ({l i, u i} : Set ℝ))`
+- `exists_corner_ge_of_convexOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f x ≤ f y`
+- `le_of_convexOn_of_corners`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} {M : ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) (hM : ∀ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) → f y ≤ M) : f x ≤ M`
+- `exists_corner_le_of_concaveOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConcaveOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f y ≤ f x`
+
+## `MechLib/Margins.lean`: Margins: when the largest output stays the largest
+
+- `lt_of_margin`: `{m : ℝ} (hm : 0 < m) (h : ∀ j, j ≠ c → m ≤ y c - y j) {j : ι} (hj : j ≠ c) : y j < y c`
+- `unique_of_margin`: `{m : ℝ} (hm : 0 < m) (h : ∀ j, j ≠ c → m ≤ y c - y j) {k : ι} (hk : ∀ j, y j ≤ y k) : k = c`
+- `lt_of_margin_of_abs_sub_le`: `{m ε : ℝ} (h : ∀ j, j ≠ c → m ≤ y c - y j) (hε : ∀ j, |y' j - y j| ≤ ε) (hm : 2 * ε < m) {j : ι} (hj : j ≠ c) : y' j < y' c`
+- `lt_of_margin_of_spread`: `{m D : ℝ} (h : ∀ j, j ≠ c → m ≤ y c - y j) (hD : ∀ j, e j - e c ≤ D) (hm : D < m) {j : ι} (hj : j ≠ c) : y j + e j < y c + e c`
+- `margin_add`: `{m₁ m₂ : ℝ} (h₁ : ∀ j, j ≠ c → m₁ ≤ y c - y j) (h₂ : ∀ j, j ≠ c → m₂ ≤ e c - e j) {j : ι} (hj : j ≠ c) : m₁ + m₂ ≤ (y c + e c) - (y j + e j)`
+- `lt_of_lipschitz`: `{X : Type*} {F : X → ι → ℝ} {x₀ x : X} {m L d : ℝ} (h : ∀ j, j ≠ c → m ≤ F x₀ c - F x₀ j) (hL : ∀ j, |F x j - F x₀ j| ≤ L * d) (hm : 2 * (L * d) < m) {j : ι} (hj : j ≠ c) : F x j < F x c`
+
+## `MechLib/MeanDiff.lean`: Bounding a sum of two terms that share a variable, one variable at a time
+
+- `le_add_of_summary`: `{f : X → Y → ℝ} {g : Y → Z → ℝ} (h : Y → ℝ) {a b : ℝ} (ha : ∀ y z, a ≤ h y + g y z) (hb : ∀ x y, b ≤ f x y - h y) (x : X) (y : Y) (z : Z) : a + b ≤ f x y + g y z`
+- `add_le_add_of_summary`: `{f : X → Y → ℝ} {g : Y → Z → ℝ} (h : Y → ℝ) {a b : ℝ} (ha : ∀ y z, h y + g y z ≤ a) (hb : ∀ x y, f x y - h y ≤ b) (x : X) (y : Y) (z : Z) : f x y + g y z ≤ a + b`
+- `abs_sub_le_of_summary`: `{f : X → Y → ℝ} {g : Y → Z → ℝ} (h : Y → ℝ) {ε : ℝ} (hε : ∀ x y, |f x y - h y| ≤ ε) (x : X) (y : Y) (z : Z) : |(f x y + g y z) - (h y + g y z)| ≤ ε`
+- `mean` (definition): `(s : Finset X) (f : X → ℝ) : ℝ`
+- `mean_def`: `(s : Finset X) (f : X → ℝ) : mean s f = (∑ x ∈ s, f x) / s.card`
+- `mean_le`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) {M : ℝ} (h : ∀ x ∈ s, f x ≤ M) : mean s f ≤ M`
+- `le_mean`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) {m : ℝ} (h : ∀ x ∈ s, m ≤ f x) : m ≤ mean s f`
+- `sum_sub_mean`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) : ∑ x ∈ s, (f x - mean s f) = 0`
+- `exists_le_mean`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) : ∃ x ∈ s, f x ≤ mean s f`
+- `exists_mean_le`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) : ∃ x ∈ s, mean s f ≤ f x`
+- `le_add_of_mean`: `{s : Finset X} {f : X → Y → ℝ} {g : Y → Z → ℝ} {a b : ℝ} (ha : ∀ y z, a ≤ mean s (fun x => f x y) + g y z) (hb : ∀ x y, b ≤ f x y - mean s (fun x' => f x' y)) (x : X) (y : Y) (z : Z) : a + b ≤ f x y + g y z`
+- `add_le_add_of_mean`: `{s : Finset X} {f : X → Y → ℝ} {g : Y → Z → ℝ} {a b : ℝ} (ha : ∀ y z, mean s (fun x => f x y) + g y z ≤ a) (hb : ∀ x y, f x y - mean s (fun x' => f x' y) ≤ b) (x : X) (y : Y) (z : Z) : f x y + g y z ≤ a + b`
+
+## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
+
+- `sq_sum_mul_le`: `(t : Finset n) (a x : n → ℝ) : (∑ j ∈ t, a j * x j) ^ 2 ≤ (∑ j ∈ t, a j ^ 2) * ∑ j ∈ t, x j ^ 2`
+- `abs_sum_mul_le_of_abs_le`: `{t : Finset n} {a x : n → ℝ} {c : ℝ} (h : ∀ j ∈ t, |x j| ≤ c) : |∑ j ∈ t, a j * x j| ≤ (∑ j ∈ t, |a j|) * c`
+- `sq_sum_mul_le_sum_mul_sum_mul_sq`: `(t : Finset n) {w : n → ℝ} (y : n → ℝ) (hw : ∀ j ∈ t, 0 ≤ w j) : (∑ j ∈ t, w j * y j) ^ 2 ≤ (∑ j ∈ t, w j) * ∑ j ∈ t, w j * y j ^ 2`
+- `sum_sq_mulVec_le_frobenius`: `(s : Finset m) (t : Finset n) (A : m → n → ℝ) (x : n → ℝ) : ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 ≤ (∑ i ∈ s, ∑ j ∈ t, A i j ^ 2) * ∑ j ∈ t, x j ^ 2`
+- `sum_sq_mulVec_le_rowSum_mul_colSum`: `(s : Finset m) (t : Finset n) (A : m → n → ℝ) (x : n → ℝ) {R C : ℝ} (hR0 : 0 ≤ R) (hR : ∀ i ∈ s, ∑ j ∈ t, |A i j| ≤ R) (hC : ∀ j ∈ t, ∑ i ∈ s, |A i j| ≤ C) : ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 ≤ R * C * ∑ j ∈ t, x j ^ 2`
+- `quadForm_le_weighted`: `(t : Finset n) (M : n → n → ℝ) (x : n → ℝ) : ∑ j ∈ t, ∑ l ∈ t, x j * M j l * x l ≤ ∑ j ∈ t, ((∑ l ∈ t, |M j l|) + ∑ l ∈ t, |M l j|) / 2 * x j ^ 2`
+- `quadForm_le`: `(t : Finset n) (M : n → n → ℝ) (x : n → ℝ) {R C : ℝ} (hR : ∀ j ∈ t, ∑ l ∈ t, |M j l| ≤ R) (hC : ∀ l ∈ t, ∑ j ∈ t, |M j l| ≤ C) : ∑ j ∈ t, ∑ l ∈ t, x j * M j l * x l ≤ (R + C) / 2 * ∑ j ∈ t, x j ^ 2`
+- `sum_sq_mulVec_eq_quadForm`: `(s : Finset m) (t : Finset n) (A : m → n → ℝ) (x : n → ℝ) : ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 = ∑ j ∈ t, ∑ l ∈ t, x j * (∑ i ∈ s, A i j * A i l) * x l`
+- `sum_sq_mulVec_le_of_gram`: `(s : Finset m) (t : Finset n) (A : m → n → ℝ) (x : n → ℝ) {L : ℝ} (hL : ∀ j ∈ t, ∑ l ∈ t, |∑ i ∈ s, A i j * A i l| ≤ L) : ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 ≤ L * ∑ j ∈ t, x j ^ 2`
+- `quadForm_nonneg_of_diagDominant`: `[DecidableEq n] (t : Finset n) (G : n → n → ℝ) (hsymm : ∀ j l, G j l = G l j) (hdom : ∀ j ∈ t, ∑ l ∈ t.erase j, |G j l| ≤ G j j) (x : n → ℝ) : 0 ≤ ∑ j ∈ t, ∑ l ∈ t, x j * G j l * x l`
+- `sum_sq_mul_le_frobenius`: `(s : Finset m) (t : Finset n) (r : Finset k) (A : m → n → ℝ) (B : n → k → ℝ) : ∑ i ∈ s, ∑ l ∈ r, (∑ j ∈ t, A i j * B j l) ^ 2 ≤ (∑ i ∈ s, ∑ j ∈ t, A i j ^ 2) * ∑ l ∈ r, ∑ j ∈ t, B j l ^ 2`
+- `sum_sq_comp_le`: `{X Y Z : Type*} {F : Y → Z} {H : X → Y} {nx : X → ℝ} {ny : Y → ℝ} {nz : Z → ℝ} {a b : ℝ} (ha : 0 ≤ a) (hF : ∀ y, nz (F y) ≤ a * ny y) (hH : ∀ x, ny (H x) ≤ b * nx x) (x : X) : nz (F (H x)) ≤ a * b * nx x`
+- `sq_sub_le_two_mul_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : (y i - y l) ^ 2 ≤ 2 * N`
+- `abs_le_sqrt_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i : m} (hi : i ∈ s) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : |y i| ≤ Real.sqrt N`
+- `sub_le_sqrt_of_sum_sq_le`: `{s : Finset m} {y : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, y p ^ 2 ≤ N) : y i - y l ≤ Real.sqrt (2 * N)`
+- `sum_add_mul`: `(t : Finset n) (b e x : n → ℝ) : ∑ j ∈ t, (b j + e j) * x j = ∑ j ∈ t, b j * x j + ∑ j ∈ t, e j * x j`
+- `sub_le_of_split`: `{s : Finset m} {yb ye : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, ye p ^ 2 ≤ N) : (yb i + ye i) - (yb l + ye l) ≤ (yb i - yb l) + Real.sqrt (2 * N)`
+
+## `MechLib/ReLU.lean`: ReLU
+
+- `relu` (definition): `(x : ℝ) : ℝ`
+- `relu_def`: `(x : ℝ) : relu x = max x 0`
+- `relu_eq_posPart`: `(x : ℝ) : relu x = x⁺`
+- `relu_nonneg`: `(x : ℝ) : 0 ≤ relu x`
+- `le_relu`: `(x : ℝ) : x ≤ relu x`
+- `relu_of_nonneg`: `{x : ℝ} (h : 0 ≤ x) : relu x = x`
+- `relu_of_nonpos`: `{x : ℝ} (h : x ≤ 0) : relu x = 0`
+- `relu_zero`: `: relu 0 = 0`
+- `relu_mono`: `: Monotone relu`
+- `relu_le_relu`: `{x y : ℝ} (h : x ≤ y) : relu x ≤ relu y`
+- `relu_le_of_le`: `{x u : ℝ} (hx : x ≤ u) (hu : 0 ≤ u) : relu x ≤ u`
+- `relu_mem_Icc`: `{l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) : relu l ≤ relu x ∧ relu x ≤ relu u`
+- `relu_eq_half`: `(x : ℝ) : relu x = (x + |x|) / 2`
+- `abs_relu_sub_relu_le`: `(x y : ℝ) : |relu x - relu y| ≤ |x - y|`
+- `relu_add_le`: `(x y : ℝ) : relu (x + y) ≤ relu x + relu y`
+- `relu_mul_of_nonneg`: `{c : ℝ} (hc : 0 ≤ c) (x : ℝ) : relu (c * x) = c * relu x`
+- `relu_sub_relu_neg`: `(x : ℝ) : relu x - relu (-x) = x`
+- `relu_add_relu_neg`: `(x : ℝ) : relu x + relu (-x) = |x|`
+- `mul_le_relu`: `{t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) (x : ℝ) : t * x ≤ relu x`
+- `relu_le_chord_of_nonpos_of_nonneg`: `{l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) (hl0 : l ≤ 0) (hu0 : 0 ≤ u) (hlu : l < u) : relu x ≤ u * (x - l) / (u - l)`
+- `relu_le_chord`: `{l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) (hlu : l < u) : relu x ≤ relu l + (relu u - relu l) / (u - l) * (x - l)`
+
+## `MechLib/Rearrange.lean`: Which arrangement makes a weighted average largest
+
+- `sum_mul_swap_sub`: `[DecidableEq ι] {s : Finset ι} (p v : ι → ℝ) {i j : ι} (hi : i ∈ s) (hj : j ∈ s) : ∑ k ∈ s, p k * v (Equiv.swap i j k) - ∑ k ∈ s, p k * v k = (p i - p j) * (v j - v i)`
+- `sum_mul_le_sum_mul_swap`: `[DecidableEq ι] {s : Finset ι} {p v : ι → ℝ} {i j : ι} (hi : i ∈ s) (hj : j ∈ s) (hp : p j ≤ p i) (hv : v i ≤ v j) : ∑ k ∈ s, p k * v k ≤ ∑ k ∈ s, p k * v (Equiv.swap i j k)`
+- `twoPointAverage_eq`: `{a b v₁ v₂ : ℝ} (hpos : 0 < a + b) : (a * v₁ + b * v₂) / (a + b) = v₂ + (v₁ - v₂) * (a / (a + b))`
+- `twoPointAverage_le_of_shift`: `{a a' b b' v₁ v₂ : ℝ} (ha : 0 ≤ a) (hb' : 0 ≤ b') (haa : a ≤ a') (hbb : b' ≤ b) (hpos : 0 < a + b) (hpos' : 0 < a' + b') (hv : v₂ ≤ v₁) : (a * v₁ + b * v₂) / (a + b) ≤ (a' * v₁ + b' * v₂) / (a' + b')`
+- `sum_le_sum_of_threshold`: `{s A T : Finset ι} {p : ι → ℝ} {c : ℝ} (hA : A ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, c ≤ p i) (hout : ∀ j ∈ s, j ∉ T → p j ≤ c) : ∑ i ∈ A, p i ≤ ∑ i ∈ T, p i`
+- `sum_ge_sum_of_threshold`: `{s A T : Finset ι} {p : ι → ℝ} {c : ℝ} (hA : A ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, p i ≤ c) (hout : ∀ j ∈ s, j ∉ T → c ≤ p j) : ∑ i ∈ T, p i ≤ ∑ i ∈ A, p i`
+- `twoKindAverage_le_of_threshold`: `[DecidableEq ι] {s A T : Finset ι} {p : ι → ℝ} {c q₁ q₂ v₁ v₂ : ℝ} (hp : ∀ i ∈ s, 0 < p i) (hs : s.Nonempty) (hA : A ⊆ s) (hTs : T ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, c ≤ p i) (hout : ∀ j ∈ s, j ∉ T → p j ≤ c) (hq₁ : 0 < q₁) (hq₂ : 0 < q₂) (hv : v₂ ≤ v₁) : (q₁ * (∑ i ∈ A, p i) * v₁ + q₂ * (∑ i ∈ s \ A, p i) * v₂) / (q₁ * ∑ i ∈ A, p i + q₂ * ∑ i ∈ s \ A, p i) ≤ (q₁ * (∑ i ∈ T, p i) * v₁ + q₂ * (∑ i ∈ s \ T, p i) * v₂) / (q₁ * ∑ i ∈ T, p i + q₂ * ∑ i ∈ s \ T, p i)`
+
+## `MechLib/RowSpread.lean`: The spread of a row, through a product
+
+- `abs_sub_le_of_spread`: `{u : J → ℝ} {D : ℝ} (h : ∀ i j, u i - u j ≤ D) (i j : J) : |u i - u j| ≤ D`
+- `spread_le_two_mul_of_abs_le`: `{u : J → ℝ} {c : ℝ} (h : ∀ i, |u i| ≤ c) (i j : J) : u i - u j ≤ 2 * c`
+- `sum_mul_sub_le_sum_abs_mul`: `(t : Finset K) (a : K → ℝ) (B : K → J → ℝ) (D : K → ℝ) (hD : ∀ k ∈ t, ∀ i j, B k i - B k j ≤ D k) (i j : J) : ∑ k ∈ t, a k * B k i - ∑ k ∈ t, a k * B k j ≤ ∑ k ∈ t, |a k| * D k`
+- `sum_mul_sub_le_of_summary`: `(t : Finset K) (a H : K → ℝ) (B : K → J → ℝ) (D : K → ℝ) (hD : ∀ k ∈ t, ∀ i j, B k i - B k j ≤ D k) {S : ℝ} (i j : J) (hS : ∑ k ∈ t, H k * B k i - ∑ k ∈ t, H k * B k j ≤ S) : ∑ k ∈ t, a k * B k i - ∑ k ∈ t, a k * B k j ≤ S + ∑ k ∈ t, |a k - H k| * D k`
+- `spread_mul`: `{R : Type*} (t : Finset K) (A : R → K → ℝ) (B : K → J → ℝ) (D : K → ℝ) {E : ℝ} (hD : ∀ k ∈ t, ∀ i j, B k i - B k j ≤ D k) (hE : ∀ r, ∑ k ∈ t, |A r k| * D k ≤ E) (r : R) (i j : J) : ∑ k ∈ t, A r k * B k i - ∑ k ∈ t, A r k * B k j ≤ E`
+- `spread_add`: `{u v : J → ℝ} {D E : ℝ} (hu : ∀ i j, u i - u j ≤ D) (hv : ∀ i j, v i - v j ≤ E) (i j : J) : (u i + v i) - (u j + v j) ≤ D + E`
+- `spread_smul`: `{u : J → ℝ} {D : ℝ} (hu : ∀ i j, u i - u j ≤ D) (c : ℝ) (i j : J) : c * u i - c * u j ≤ |c| * D`
+
+## `MechLib/Softmax.lean`: Softmax
+
+- `softmax` (definition): `(s : Finset ι) (z : ι → ℝ) (i : ι) : ℝ`
+- `softmax_def`: `(s : Finset ι) (z : ι → ℝ) (i : ι) : softmax s z i = Real.exp (z i) / ∑ j ∈ s, Real.exp (z j)`
+- `sum_exp_pos`: `(hs : s.Nonempty) : 0 < ∑ j ∈ s, Real.exp (z j)`
+- `sum_exp_nonneg`: `: 0 ≤ ∑ j ∈ s, Real.exp (z j)`
+- `exp_le_sum_exp`: `(hi : i ∈ s) : Real.exp (z i) ≤ ∑ j ∈ s, Real.exp (z j)`
+- `softmax_nonneg`: `: 0 ≤ softmax s z i`
+- `softmax_pos`: `(hs : s.Nonempty) : 0 < softmax s z i`
+- `softmax_le_one`: `(hi : i ∈ s) : softmax s z i ≤ 1`
+- `sum_softmax`: `(hs : s.Nonempty) : ∑ i ∈ s, softmax s z i = 1`
+- `softmax_add_const`: `(c : ℝ) : softmax s (fun k => z k + c) i = softmax s z i`
+- `softmax_div_softmax`: `(hs : s.Nonempty) : softmax s z i / softmax s z j = Real.exp (z i - z j)`
+- `softmax_le_softmax`: `(h : z i ≤ z j) : softmax s z i ≤ softmax s z j`
+- `softmax_ge_of_mul_le`: `(hs : s.Nonempty) {p : ℝ} (h : p * ∑ j ∈ s, Real.exp (z j) ≤ Real.exp (z i)) : p ≤ softmax s z i`
+- `softmax_le_of_le_mul`: `(hs : s.Nonempty) {p : ℝ} (h : Real.exp (z i) ≤ p * ∑ j ∈ s, Real.exp (z j)) : softmax s z i ≤ p`
+- `sum_exp_le_of_gap`: `(hi : i ∈ s) {g : ℝ} (hg : ∀ j ∈ s, j ≠ i → z j ≤ z i - g) : ∑ j ∈ s, Real.exp (z j) ≤ Real.exp (z i) * (1 + ((s.card : ℝ) - 1) * Real.exp (-g))`
+- `softmax_ge_of_gap`: `(hi : i ∈ s) {g : ℝ} (hg : ∀ j ∈ s, j ≠ i → z j ≤ z i - g) : 1 / (1 + ((s.card : ℝ) - 1) * Real.exp (-g)) ≤ softmax s z i`
+- `softmax_le_exp_neg_gap`: `(hi : i ∈ s) {g : ℝ} (h : z j ≤ z i - g) : softmax s z j ≤ Real.exp (-g)`
+- `softmaxAverage_le`: `(hs : s.Nonempty) {M : ℝ} (hv : ∀ i ∈ s, v i ≤ M) : ∑ i ∈ s, softmax s z i * v i ≤ M`
+- `le_softmaxAverage`: `(hs : s.Nonempty) {m : ℝ} (hv : ∀ i ∈ s, m ≤ v i) : m ≤ ∑ i ∈ s, softmax s z i * v i`
+- `softmaxAverage_ge_of_gap`: `(hi : i ∈ s) {g a b : ℝ} (hg : ∀ j ∈ s, j ≠ i → z j ≤ z i - g) (hab : b ≤ a) (ha : a ≤ v i) (hb : ∀ k ∈ s, b ≤ v k) : 1 / (1 + ((s.card : ℝ) - 1) * Real.exp (-g)) * a + (1 - 1 / (1 + ((s.card : ℝ) - 1) * Real.exp (-g))) * b ≤ ∑ k ∈ s, softmax s z k * v k`
+- `logSumExp` (definition): `(s : Finset ι) (z : ι → ℝ) : ℝ`
+- `le_logSumExp`: `(hi : i ∈ s) : z i ≤ logSumExp s z`
+- `logSumExp_le`: `(hs : s.Nonempty) {M : ℝ} (hz : ∀ j ∈ s, z j ≤ M) : logSumExp s z ≤ M + Real.log s.card`
+- `softmax_eq_exp_sub_logSumExp`: `(hs : s.Nonempty) : softmax s z i = Real.exp (z i - logSumExp s z)`
+
+## `MechLib/Symmetry.lean`: Symmetry and counting
+
+- `forall_of_forall_monotone`: `{α : Type*} [LinearOrder α] {n : ℕ} {P : (Fin n → α) → Prop} (hinv : ∀ (x : Fin n → α) (σ : Equiv.Perm (Fin n)), P (x ∘ σ) → P x) (hsorted : ∀ x : Fin n → α, Monotone x → P x) (x : Fin n → α) : P x`
+- `eq_apply_sorted`: `{α β : Type*} [LinearOrder α] {n : ℕ} {f : (Fin n → α) → β} (hinv : ∀ (x : Fin n → α) (σ : Equiv.Perm (Fin n)), f (x ∘ σ) = f x) (x : Fin n → α) : f x = f (x ∘ Tuple.sort x)`
+- `apply_eq_of_invariant`: `{X β : Type*} {f : X → β} {g : X → X} (h : ∀ x, f (g x) = f x) (x : X) : f (g x) = f x`
+- `card_filter_eq_card_sub`: `{α : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] : (s.filter P).card = s.card - (s.filter fun a => ¬P a).card`
+- `sum_card_le_card_filter`: `{α κ : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] (K : Finset κ) (T : κ → Finset α) (hdisj : (K : Set κ).PairwiseDisjoint T) (hsub : ∀ k ∈ K, T k ⊆ s) (hP : ∀ k ∈ K, ∀ a ∈ T k, P a) : ∑ k ∈ K, (T k).card ≤ (s.filter P).card`
+
+## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
+
+- `weightedSum_le_mul`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hv : ∀ i ∈ s, v i ≤ M) : ∑ i ∈ s, w i * v i ≤ (∑ i ∈ s, w i) * M`
+- `mul_le_weightedSum`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hv : ∀ i ∈ s, m ≤ v i) : (∑ i ∈ s, w i) * m ≤ ∑ i ∈ s, w i * v i`
+- `weightedAverage_le`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hsum : ∑ i ∈ s, w i = 1) (hv : ∀ i ∈ s, v i ≤ M) : ∑ i ∈ s, w i * v i ≤ M`
+- `le_weightedAverage`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hsum : ∑ i ∈ s, w i = 1) (hv : ∀ i ∈ s, m ≤ v i) : m ≤ ∑ i ∈ s, w i * v i`
+- `weightedAverage_sub_le`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hsum : ∑ i ∈ s, w i = 1) (hw' : ∀ i ∈ s, 0 ≤ w' i) (hsum' : ∑ i ∈ s, w' i = 1) (hlo : ∀ i ∈ s, m ≤ v i) (hhi : ∀ i ∈ s, v i ≤ M) : ∑ i ∈ s, w i * v i - ∑ i ∈ s, w' i * v i ≤ M - m`
+- `weightedAverage_eq_add`: `(hsum : ∑ i ∈ s, w i = 1) (c : ℝ) : ∑ i ∈ s, w i * v i = c + ∑ i ∈ s, w i * (v i - c)`
+- `weightedAverage_ge_of_weight`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hsum : ∑ i ∈ s, w i = 1) {i₀ : ι} (hi₀ : i₀ ∈ s) {p a b : ℝ} (hp : p ≤ w i₀) (hab : b ≤ a) (ha : a ≤ v i₀) (hb : ∀ i ∈ s, b ≤ v i) : p * a + (1 - p) * b ≤ ∑ i ∈ s, w i * v i`
+- `weightedAverage_le_of_weight`: `(hw : ∀ i ∈ s, 0 ≤ w i) (hsum : ∑ i ∈ s, w i = 1) {i₀ : ι} (hi₀ : i₀ ∈ s) {p a b : ℝ} (hp : p ≤ w i₀) (hab : a ≤ b) (ha : v i₀ ≤ a) (hb : ∀ i ∈ s, v i ≤ b) : ∑ i ∈ s, w i * v i ≤ p * a + (1 - p) * b`
+- `weightedSum_le_of_transfer`: `[DecidableEq ι] {i j : ι} (hi : i ∈ s) (hj : j ∈ s) (hij : i ≠ j) {d : ℝ} (hd : 0 ≤ d) (hv : v i ≤ v j) : ∑ k ∈ s, w k * v k ≤ ∑ k ∈ s, (if k = i then w k - d else if k = j then w k + d else w k) * v k`
