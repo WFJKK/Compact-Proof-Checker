@@ -1,14 +1,8 @@
-# MechLib: general theorems for proofs about small networks
+# MechLib: general theorems
 
-A Lake library of this project beside `CompactCheck`. It imports Mathlib alone and names no network, task or
-checker: every statement is about numbers, finite sums, functions and matrices. A proof may import it as it may
-import Mathlib (the acceptance service's policy v22), with `import MechLib.<File>` or `import MechLib` for all of
-it. Its theorems rest on the standard axioms.
-
-    lake build MechLib
-
-It holds theorems, not counted operations: what a checker may compute with, and at what price, is the counted
-language (`docs/COUNTED.md`), which this library does not touch.
+Every statement is about numbers, finite sums, functions and matrices. The files import Mathlib alone. Import
+one with `import MechLib.<File>`, or all of them with `import MechLib`; the names are in the namespace `MechLib`.
+Every theorem here is proved, on the standard axioms.
 
 Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
 convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
@@ -16,9 +10,6 @@ convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le
 (`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
 symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
 This library adds what Mathlib lacks.
-
-This list is written by `scripts/mechlib_index.py` from the sources, to `docs/MECHLIB.md` and to
-`MechLib/INDEX.md`.
 
 
 145 declarations in 13 files.

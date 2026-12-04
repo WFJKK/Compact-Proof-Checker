@@ -1,6 +1,6 @@
 """docs/MECHLIB.md, the list of what MechLib holds, written from its files.
 
-    python3 scripts/mechlib_index.py           writes docs/MECHLIB.md and MechLib/INDEX.md (the same text)
+    python3 scripts/mechlib_index.py           writes docs/MECHLIB.md and MechLib/INDEX.md (the same list)
     python3 scripts/mechlib_index.py --check   fails when a file on disk is not what the sources give
 
 For every file of MechLib: its title, and each declaration with its statement as the source has it (up to the
@@ -22,6 +22,14 @@ DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:noncomputable\s+)?(theorem|def)\s+(\S
 IMPORT = re.compile(r"^import\s+(\S+)")
 # words of the Lean project's own side: a library of general mathematics has none of them
 FOREIGN = re.compile(r"\b(CompactCheck|Protected|Candidate|Interp|Checker|numCorrect|Weights)\b")
+POINTERS = """Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
+convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
+(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`), the rearrangement inequality
+(`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
+symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
+This library adds what Mathlib lacks.
+"""
+# docs/MECHLIB.md, for whoever works on the Lean project
 HEAD = """# MechLib: general theorems for proofs about small networks
 
 A Lake library of this project beside `CompactCheck`. It imports Mathlib alone and names no network, task or
@@ -34,16 +42,18 @@ it. Its theorems rest on the standard axioms.
 It holds theorems, not counted operations: what a checker may compute with, and at what price, is the counted
 language (`docs/COUNTED.md`), which this library does not touch.
 
-Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
-convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
-(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`), the rearrangement inequality
-(`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
-symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
-This library adds what Mathlib lacks.
-
-This list is written by `scripts/mechlib_index.py` from the sources, to `docs/MECHLIB.md` and to
-`MechLib/INDEX.md`.
+""" + POINTERS + """
+This list is written by `scripts/mechlib_index.py` from the sources, to `docs/MECHLIB.md` and, under a shorter
+heading, to `MechLib/INDEX.md`.
 """
+# MechLib/INDEX.md, for whoever reads the library: the list, and nothing about the project around it
+HEAD_INDEX = """# MechLib: general theorems
+
+Every statement is about numbers, finite sums, functions and matrices. The files import Mathlib alone. Import
+one with `import MechLib.<File>`, or all of them with `import MechLib`; the names are in the namespace `MechLib`.
+Every theorem here is proved, on the standard axioms.
+
+""" + POINTERS
 
 
 def files() -> list[Path]:
@@ -88,8 +98,8 @@ def problems() -> list[str]:
     return bad
 
 
-def render() -> str:
-    parts, total = [HEAD], 0
+def render(head: str = HEAD) -> str:
+    parts, total = [head], 0
     body = []
     for f in files():
         text = f.read_text()
@@ -109,15 +119,15 @@ def main(argv: list[str]) -> int:
     if bad:
         print("\n".join(bad))
         return 1
-    text = render()
+    texts = {OUT: render(HEAD), INDEX: render(HEAD_INDEX)}
     if "--check" in argv:
-        stale = [f for f in (OUT, INDEX) if not f.is_file() or f.read_text() != text]
+        stale = [f for f, text in texts.items() if not f.is_file() or f.read_text() != text]
         if stale:
             print(", ".join(str(f.relative_to(PROJECT)) for f in stale)
                   + " not what the sources give: python3 scripts/mechlib_index.py")
             return 1
         return 0
-    for f in (OUT, INDEX):
+    for f, text in texts.items():
         f.write_text(text)
         print(f"wrote {f.relative_to(PROJECT)}")
     return 0
