@@ -9,9 +9,11 @@ import Mathlib.Analysis.Complex.Trigonometric
   and with exponential tails: `sigmoid x ≤ exp x` and `1 - sigmoid x ≤ exp (-x)`.
 * `tanh x = 2 * sigmoid (2 * x) - 1` (`tanh_eq_sigmoid`), so `tanh` inherits these bounds; it lies
   strictly between -1 and 1 (`abs_tanh_lt_one`).
-* `silu x = x * sigmoid x` (also called swish) is within `1 / 3` of ReLU everywhere
-  (`abs_silu_sub_relu_le`). The best constant is about 0.2785; `1 / 3` is what is proved here.
-* The step behind it: `t / (1 + exp t) ≤ 1 / 3` for `t ≥ 0` (`div_one_add_exp_le`).
+* `silu x = x * sigmoid x` (also called swish) is within `0.2785` of ReLU everywhere
+  (`abs_silu_sub_relu_le`); the least such constant is about 0.27846.
+* The step behind it: `t / (1 + exp t) ≤ 0.2785` for every `t` (`div_one_add_exp_le_sharp`), from a
+  tangent of the exponential and ten terms of its series; `div_one_add_exp_le` is the weaker
+  `1 / 3` with a two-line proof.
 -/
 
 namespace MechLib
@@ -87,16 +89,41 @@ theorem div_one_add_exp_le {t : ℝ} (ht : 0 ≤ t) : t / (1 + Real.exp t) ≤ 1
   rw [div_le_iff₀ hpos]
   nlinarith [sq_nonneg (t - 2)]
 
+/-- `t / (1 + exp t) ≤ 0.2785` for every `t`. The least such constant is about 0.27846. -/
+theorem div_one_add_exp_le_sharp (t : ℝ) : t / (1 + Real.exp t) ≤ 0.2785 := by
+  have hpos : 0 < 1 + Real.exp t := by linarith [Real.exp_pos t]
+  rw [div_le_iff₀ hpos]
+  -- a lower bound for `exp (799 / 625)` from ten terms of its series
+  have hL : (3.5907 : ℝ) ≤ Real.exp (799 / 625) := by
+    have h := Real.sum_le_exp_of_nonneg (x := (799 / 625 : ℝ)) (by norm_num) 10
+    norm_num [Finset.sum_range_succ, Nat.factorial] at h
+    linarith
+  rcases le_total t (174 / 625) with hs | hs
+  · nlinarith [Real.exp_pos t]
+  · -- the tangent of `exp` at `799 / 625`, from `x + 1 ≤ exp x`
+    have h1 := Real.add_one_le_exp (t - 799 / 625)
+    have h2 : Real.exp t = Real.exp (799 / 625) * Real.exp (t - 799 / 625) := by
+      rw [← Real.exp_add]
+      congr 1
+      ring
+    have h3 : 0 ≤ t - 799 / 625 + 1 := by linarith
+    have h4 : Real.exp (799 / 625) * (t - 799 / 625 + 1) ≤ Real.exp t := by
+      rw [h2]
+      exact mul_le_mul_of_nonneg_left h1 (Real.exp_pos _).le
+    have h5 : 3.5907 * (t - 799 / 625 + 1) ≤ Real.exp (799 / 625) * (t - 799 / 625 + 1) :=
+      mul_le_mul_of_nonneg_right hL h3
+    nlinarith
+
 /-- The sigmoid-weighted linear unit, `x * sigmoid x` (swish). -/
 noncomputable def silu (x : ℝ) : ℝ := x * sigmoid x
 
 theorem silu_def (x : ℝ) : silu x = x * sigmoid x := rfl
 
-/-- SiLU is within `1 / 3` of ReLU everywhere. -/
-theorem abs_silu_sub_relu_le (x : ℝ) : |silu x - relu x| ≤ 1 / 3 := by
+/-- SiLU is within `0.2785` of ReLU everywhere. The least such constant is about 0.27846. -/
+theorem abs_silu_sub_relu_le (x : ℝ) : |silu x - relu x| ≤ 0.2785 := by
   rcases le_total 0 x with h | h
   · -- for `x ≥ 0`: `relu x - silu x = x * sigmoid (-x) = x / (1 + exp x)`
-    have key := div_one_add_exp_le h
+    have key := div_one_add_exp_le_sharp x
     have e : silu x - relu x = -(x / (1 + Real.exp x)) := by
       rw [relu_of_nonneg h, silu_def]
       have hs := sigmoid_neg x
@@ -108,7 +135,7 @@ theorem abs_silu_sub_relu_le (x : ℝ) : |silu x - relu x| ≤ 1 / 3 := by
     exact key
   · -- for `x ≤ 0`: `silu x = -(t / (1 + exp t))` with `t = -x`
     have ht : 0 ≤ -x := neg_nonneg.2 h
-    have key := div_one_add_exp_le ht
+    have key := div_one_add_exp_le_sharp (-x)
     have e : silu x - relu x = -(-x / (1 + Real.exp (-x))) := by
       rw [relu_of_nonpos h, silu_def, sigmoid_def]
       ring

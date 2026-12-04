@@ -21,7 +21,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-166 declarations in 16 files.
+167 declarations in 16 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -38,9 +38,10 @@ heading, to `MechLib/INDEX.md`.
 - `tanh_eq_sigmoid`: `(x : ℝ) : Real.tanh x = 2 * sigmoid (2 * x) - 1`
 - `abs_tanh_lt_one`: `(x : ℝ) : |Real.tanh x| < 1`
 - `div_one_add_exp_le`: `{t : ℝ} (ht : 0 ≤ t) : t / (1 + Real.exp t) ≤ 1 / 3`
+- `div_one_add_exp_le_sharp`: `(t : ℝ) : t / (1 + Real.exp t) ≤ 0.2785`
 - `silu` (definition): `(x : ℝ) : ℝ`
 - `silu_def`: `(x : ℝ) : silu x = x * sigmoid x`
-- `abs_silu_sub_relu_le`: `(x : ℝ) : |silu x - relu x| ≤ 1 / 3`
+- `abs_silu_sub_relu_le`: `(x : ℝ) : |silu x - relu x| ≤ 0.2785`
 
 ## `MechLib/Affine.lean`: A quantity kept as a linear form plus an error
 
