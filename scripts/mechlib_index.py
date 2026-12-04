@@ -1,7 +1,7 @@
 """docs/MECHLIB.md, the list of what MechLib holds, written from its files.
 
-    python3 scripts/mechlib_index.py           writes docs/MECHLIB.md
-    python3 scripts/mechlib_index.py --check   fails when the file on disk is not what the sources give
+    python3 scripts/mechlib_index.py           writes docs/MECHLIB.md and MechLib/INDEX.md (the same text)
+    python3 scripts/mechlib_index.py --check   fails when a file on disk is not what the sources give
 
 For every file of MechLib: its title, and each declaration with its statement as the source has it (up to the
 `:=`), in the order of the file. A file may import Mathlib and MechLib alone, and names nothing of a network:
@@ -17,6 +17,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 LIB = PROJECT / "MechLib"
 OUT = PROJECT / "docs" / "MECHLIB.md"
+INDEX = LIB / "INDEX.md"  # the same list inside the library's folder, where whoever reads the library finds it
 DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:noncomputable\s+)?(theorem|def)\s+(\S+)")
 IMPORT = re.compile(r"^import\s+(\S+)")
 # words of the Lean project's own side: a library of general mathematics has none of them
@@ -40,7 +41,8 @@ convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le
 symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
 This library adds what Mathlib lacks.
 
-This file is written by `scripts/mechlib_index.py` from the sources.
+This list is written by `scripts/mechlib_index.py` from the sources, to `docs/MECHLIB.md` and to
+`MechLib/INDEX.md`.
 """
 
 
@@ -109,12 +111,15 @@ def main(argv: list[str]) -> int:
         return 1
     text = render()
     if "--check" in argv:
-        if not OUT.is_file() or OUT.read_text() != text:
-            print("docs/MECHLIB.md is not what the sources give: python3 scripts/mechlib_index.py")
+        stale = [f for f in (OUT, INDEX) if not f.is_file() or f.read_text() != text]
+        if stale:
+            print(", ".join(str(f.relative_to(PROJECT)) for f in stale)
+                  + " not what the sources give: python3 scripts/mechlib_index.py")
             return 1
         return 0
-    OUT.write_text(text)
-    print(f"wrote {OUT.relative_to(PROJECT)}")
+    for f in (OUT, INDEX):
+        f.write_text(text)
+        print(f"wrote {f.relative_to(PROJECT)}")
     return 0
 
 

@@ -17,7 +17,8 @@ convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le
 symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
 This library adds what Mathlib lacks.
 
-This file is written by `scripts/mechlib_index.py` from the sources.
+This list is written by `scripts/mechlib_index.py` from the sources, to `docs/MECHLIB.md` and to
+`MechLib/INDEX.md`.
 
 
 145 declarations in 13 files.
