@@ -1,6 +1,5 @@
 import CompactCheck.Spec
 import CompactCheck.Soundness
-import CompactCheck.IntervalSound
 
 /-!
 # Wrong inputs: what a proof of an upper bound on accuracy says (8 December 2026)
@@ -70,6 +69,10 @@ theorem exists_ge_of_not_strictMaxAt (v : Vec) (l : Nat) (hl : l < v.length) (h 
   rw [hi']
   linarith
 
+/-- An entry of a tensor's data, read as a list. -/
+private theorem vecGet_data (t : Tensor ℚ) (i : Nat) : vecGet t.data.toList i = t.get i := by
+  simp [vecGet, Tensor.get, List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?]
+
 /-- The checker's exact test, read the other way (the single rule is `singleOk`, `Check.lean`): an input whose
     exact output is a vector of logits with the label among them, and which that test does not accept, is
     answered wrongly. What is left to whoever uses it is that the exact forward pass succeeds on the input. -/
@@ -86,7 +89,7 @@ theorem wrong_of_singleOk_false {g : Graph} {w : Weights ℚ} {task : Task} {x :
   · simpa using hl
   · simpa using hj
   · rw [Tensor.get_map_cast, Tensor.get_map_cast]
-    rw [vecGet_toList, vecGet_toList] at hle
+    rw [vecGet_data, vecGet_data] at hle
     exact_mod_cast hle
 
 /-- A count of correct inputs and a count of wrong inputs never add up to more than all inputs. -/
