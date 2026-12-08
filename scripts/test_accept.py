@@ -458,7 +458,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v22"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v23"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -1153,7 +1153,33 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v22"
+    assert r["policy_version"] == "open-lane-policy-v23"
+
+
+def test_a_network_under_an_alias_is_the_same_network_with_other_module_names(work, tmp_path):
+    """Policy v23: with `network_as` in the manifest the protected modules are named for the alias
+    (Protected.N_model), so a candidate's modules need not name the network. Everything else is the same: the
+    count, the bill and the length of the run example, and the receipt gives the network's own id, with the alias
+    beside it. The alias's modules are kept in a folder of the network's own, beside the ones under its own name."""
+    plain = submit(RUN, work)
+    lean = RUN_SOURCE.replace("N_max2_tiny_v8_s0", "N_model")
+    assert "N_max2_tiny" not in lean and "Protected.N_model" in lean
+    r = submit(run_variant(tmp_path, "under-an-alias", lean, network_as="model"), work)
+    assert r["status"] == "accepted" and r["certified_count"] == plain["certified_count"] == 64, r["reason"]
+    assert r["network"] == "max2_tiny-v8-s0" and r["network_as"] == "model" and "network_as" not in plain
+    assert r["steps"][0]["module"] == "Protected.N_model_c0" and r["steps"][0]["network_module"] == "Protected.N_model"
+    assert r["digests"]["network_file"] == plain["digests"]["network_file"]
+    for k in ("bill", "length", "extract", "read", "description_size", "size_budget"):
+        assert r["scoring"][k] == plain["scoring"][k], k
+    assert r["scoring"]["last_bits"]["passed"] is True
+    assert (work / "protected" / "as" / "N_max2_tiny_v8_s0" / "N_model_c0" / "verified.json").is_file()
+    assert (work / "protected" / "N_max2_tiny_v8_s0_c0" / "verified.json").is_file()
+    # the module's own name for the network is no longer a module of this submission
+    old = submit(run_variant(tmp_path, "alias-with-the-old-import", RUN_SOURCE, network_as="model"), work)
+    assert old["status"] != "accepted"
+    # an alias is a short plain name
+    bad = submit(run_variant(tmp_path, "bad-alias", lean, network_as="../model"), work)
+    assert bad["status"] == "rejected" and "alias" in bad["reason"]
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1292,7 +1318,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v22"
+    assert r["policy_version"] == "open-lane-policy-v23"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1368,7 +1394,7 @@ def test_a_proof_may_import_the_library_of_general_theorems(work, tmp_path):
         pytest.skip("needs the library built: lake build MechLib")
     r = submit(PROJECT / "examples" / "open_lane" / "mechlib_lemma", work)
     assert r["status"] == "accepted", r["reason"]
-    assert r["claim_kind"] == "auxiliary" and r["certified_count"] is None and r["policy_version"] == "open-lane-policy-v22"
+    assert r["claim_kind"] == "auxiliary" and r["certified_count"] is None and r["policy_version"] == "open-lane-policy-v23"
     assert "MechLib.softmax" in r["statement"] and set(r["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
     lean = (PROJECT / "examples" / "open_lane" / "mechlib_lemma" / "Candidate" / "MechLibLemma.lean").read_text()
     other = variant(tmp_path, "other-library", lean=lean.replace("import MechLib.ReLU", "import OtherLib.ReLU"),
@@ -2036,7 +2062,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v22"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v23"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

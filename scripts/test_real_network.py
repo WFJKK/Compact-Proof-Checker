@@ -170,7 +170,7 @@ def test_the_worked_example_is_accepted_and_counts_the_cells_the_rule_accepts(wo
     assert s["status"] == "scored", s
     assert s["bill"] == LEAF * run and s["extract"] == 32 + 2 * 7 and s["length"] == s["bill"] + s["extract"]
     assert s["last_bits"]["passed"] is True
-    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v22"
+    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v23"
 
 
 def test_a_table_that_fails_the_test_certifies_nothing(work, tmp_path, monkeypatch):

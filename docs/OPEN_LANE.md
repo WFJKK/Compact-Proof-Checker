@@ -20,6 +20,14 @@ The modules live under `Candidate/` and may import only each other, the submissi
 for the network's exported graph, exact weights and task, with `numCorrect` from `Spec.lean`: the number
 of inputs the network answers correctly over the reals, ties counting as wrong.
 
+A manifest may give the network another name for its protected modules, `"network_as": "model"` (policy v23;
+`--as model` on `compile`): the modules are then `Protected.N_model` and `Protected.N_model_c<claimed>`, with the
+same graph, weights, task and target, checked against the same network file. Nothing else changes: the count,
+the bill and the length are the same, and the receipt gives the network's own id (`network`) with the alias
+beside it (`network_as`). The pipeline uses it so that nothing an agent writes or reads names a network after
+the task it was trained on. The alias's modules are kept under `<work>/protected/as/N_<network>/`, a folder of
+the network's own, so two networks under one alias never share one.
+
 ## What the service does
 
 `python3 scripts/accept.py submit <candidate> --repo <pipeline repo> --work <work dir> [--knowledge minimal|maximum]`

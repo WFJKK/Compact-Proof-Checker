@@ -262,7 +262,12 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # library of its own beside CompactCheck, imports Mathlib alone, names no network, and is trusted as Mathlib is:
 # its modules are imported by the check, and its theorems rest on the standard axioms. It holds theorems only: no
 # counted operation, so nothing changes in what a checker may call or in any bill.
-POLICY_VERSION = "open-lane-policy-v22"
+# v23 (8 December 2026): a network's protected modules may be named for an alias (`--as` on compile, `network_as`
+# in a manifest): `Protected.N_<alias>` and its claim, certificate and plan modules, the same definitions from the
+# same network file, whose digest the receipt gives as before. The pipeline uses it so that an agent's modules,
+# and all it is shown, name the network `model` and not after what it was trained to do; the receipt keeps the
+# network's own id (`network`) beside the alias (`network_as`). Nothing changes in what is accepted or in any bill.
+POLICY_VERSION = "open-lane-policy-v23"
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
@@ -757,6 +762,7 @@ def read_manifest(cdir: Path) -> dict:
         raise Reject("model must be a relative path in the pipeline repository")
     if not re.match(r"^[A-Za-z0-9_-]+$", m["network"]):
         raise Reject("network must be a network id")
+    checked_alias(m.get("network_as"))
     if "scored" in m:
         s = m["scored"]
         if not isinstance(s, dict):
@@ -791,8 +797,21 @@ def read_manifest(cdir: Path) -> dict:
 
 
 # ---- the protected module ---------------------------------------------------------------------------
+ALIAS = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,39}$")
+
+
+def checked_alias(alias) -> str | None:
+    """An alias for a network's protected modules, or None: a short name of letters, digits, dashes, underscores."""
+    if alias is None:
+        return None
+    if not isinstance(alias, str) or not ALIAS.match(alias):
+        raise Reject("the alias of a network (network_as, --as) is a short name: a letter, then letters, digits, dashes "
+                     "or underscores")
+    return alias
+
+
 def build_protected(net_json: Path, claimed: int, work: Path, lean: Path, lp: list[str], mode: str,
-                    cert: list | None = None, plan: list | None = None) -> dict:
+                    cert: list | None = None, plan: list | None = None, alias: str | None = None) -> dict:
     """Write, compile and verify the protected modules (scripts/make_protected.py): the claim's, which is the
     trusted one and is checked against the network file, and beside it the network's, the certificate's and the
     plan's when there are any, which hold the same definitions under names that do not change with the claim.
@@ -808,20 +827,26 @@ def build_protected(net_json: Path, claimed: int, work: Path, lean: Path, lp: li
     finally:
         sys.path.pop(0)
     net = json.loads(net_json.read_text())
+    pdir = work / "protected"
+    if alias:
+        # the modules' names, and what they say of the network, come from its id: the alias takes its place. A
+        # module's name no longer says which network it is of, so the alias's modules are kept in a folder of
+        # the network's own: two networks under one alias never share a folder, in one process or in two at once
+        pdir = pdir / "as" / make_protected.network_module_name(net["network"])
+        net = {**net, "network": checked_alias(alias)}
     try:
         parts = make_protected.render_all(net, claimed, cert, plan)
     except make_protected.ProtectedError as exc:
         if "not supported" in str(exc):
             raise Unsupported(str(exc))
         raise Reject(str(exc))
-    pdir = work / "protected"
     names = [f"Protected.{name}" for name, _ in parts]
     name, src = parts[-1]
     ws = pdir / name
     olean = ws / "out" / "Protected" / f"{name}.olean"
     stamp = ws / "verified.json"
     out = {"module": names[-1], "olean": str(olean), "lean_path_dir": str(ws / "out"), "lean_path_dirs": [str(ws / "out")],
-           "modules": names, "network_module": names[0]}
+           "modules": names, "network_module": names[0], "parts_dir": str(pdir / "parts")}
     # the stamp is of every module's source: the folder is rebuilt when any of them changes
     key = sha256_text("\n".join(text for _, text in parts))
     if olean.exists() and stamp.exists() and json.loads(stamp.read_text()).get("source_sha256") == key:
@@ -932,7 +957,10 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
         receipt["digests"]["network_file"] = sha256_file(net_json)
         scored = manifest.get("scored")
         prot = build_protected(net_json, manifest["claimed_count"], work, lean, lp, mode,
-                               scored["certificate"] if scored else None, scored.get("plan") if scored else None)
+                               scored["certificate"] if scored else None, scored.get("plan") if scored else None,
+                               alias=manifest.get("network_as"))
+        if manifest.get("network_as"):
+            receipt["network_as"] = manifest["network_as"]
         receipt["domain_size"] = prot["domain"]
         receipt["steps"].append({"step": "protected", "module": prot["module"], "network_module": prot["network_module"],
                                  "cached": prot["cached"], **({"table": prot["table"]} if prot.get("inputs") else {})})
@@ -1382,7 +1410,7 @@ def native_library(modules: list[tuple[str, str]], prot: dict, ws: Path, env: di
                 if pm in texts or mangled_init(pm) not in called:
                     continue
                 dname = pm.split(".", 1)[1]
-                found = [f for f in (c_file(work / "protected" / "parts" / dname, pm),
+                found = [f for f in (c_file(Path(prot.get("parts_dir") or work / "protected" / "parts") / dname, pm),
                                      Path(prot["lean_path_dir"]) / "c" / "Protected" / f"{dname}.c") if f.exists()]
                 if not found:
                     return None, f"no native library: {pm} was compiled without its C", 0.0
@@ -1823,7 +1851,7 @@ def last_bits_preview(ws: Path, mods: list[str], checker: str, prot: dict, net_j
 
 def compile_for_development(ws: Path, rel: str, repo: Path, model: str, network: str, claimed: int, work: Path,
                             want_mode: str, cert: list | None = None, checker: str | None = None,
-                            plan: list | None = None, limit_s: float | None = None) -> dict:
+                            plan: list | None = None, limit_s: float | None = None, alias: str | None = None) -> dict:
     """Compile <ws>/<rel> against the protected module of (network, claimed, certificate), in the box, with the
     workspace's own out/ on the path for its other modules. For a candidate's development, never for acceptance:
     returns {"ok", "timed_out", "module", "protected_module", "messages", "seconds"} or {"ok": False, "error"}.
@@ -1842,7 +1870,7 @@ def compile_for_development(ws: Path, rel: str, repo: Path, model: str, network:
         mode = box_mode(want_mode)
         lean, lp = lean_binary(), lean_path()
         net_json = export_network(repo, model, network, work)
-        prot = build_protected(net_json, claimed, work, lean, lp, mode, cert, plan)
+        prot = build_protected(net_json, claimed, work, lean, lp, mode, cert, plan, alias=alias)
     except (Reject, Unsupported, Infra) as exc:
         return {"ok": False, "error": str(exc)}
     module = "Candidate." + rel[len("Candidate/"):-len(".lean")].replace("/", ".")
@@ -1915,6 +1943,7 @@ def main(argv=None) -> int:
     c.add_argument("--work", type=Path, required=True)
     c.add_argument("--model", required=True)
     c.add_argument("--network", required=True)
+    c.add_argument("--as", dest="alias", help="name the network's protected modules for this alias (Protected.N_<alias>)")
     c.add_argument("--claimed", type=int, default=0, help="the count a kernel instance will claim (it names the claim's "
                                                           "protected module); 0 when the service runs the checker")
     c.add_argument("--certificate", type=Path)
@@ -1962,7 +1991,7 @@ def main(argv=None) -> int:
                 print(json.dumps({"ok": False, "error": f"the plan: {exc}"}, indent=1))
                 return 1
         r = compile_for_development(args.workspace.resolve(), args.module, _repo, args.model, args.network, args.claimed,
-                                    args.work.resolve(), args.mode, cert, args.checker, plan, args.limit_s)
+                                    args.work.resolve(), args.mode, cert, args.checker, plan, args.limit_s, args.alias)
         print(json.dumps(r, indent=1))
         return 0 if r.get("ok") else 1
     mode = box_mode(args.mode)
