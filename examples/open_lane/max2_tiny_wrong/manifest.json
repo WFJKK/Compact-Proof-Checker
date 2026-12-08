@@ -1,0 +1,5 @@
+{"schema": "open-lane-candidate-v1", "candidate_id": "max2-tiny-wrong", "model": "tests/max2_tiny",
+ "network": "max2_tiny-v8-s0",
+ "modules": ["Candidate/Max2TinyWrong.lean"],
+ "scored": {"run": "compiled", "claim": "wrong", "checker": "Candidate.Max2TinyWrong.D",
+            "sound": "Candidate.Max2TinyWrong.D_sound", "certificate": []}}

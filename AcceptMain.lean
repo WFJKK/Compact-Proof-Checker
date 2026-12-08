@@ -217,14 +217,14 @@ def counted (D : Name) : Expr := mkApp (mkConst D) (mkConst ``CompactCheck.Inter
 /-- The soundness shape of a checker `D : Checker`:
     `∀ (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost),
       CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → n ≤ numCorrect graph w task`. -/
-def soundType (D graph task : Name) : Expr :=
+def soundType (D graph task : Name) (count : Name := ``CompactCheck.numCorrect) : Expr :=
   -- inside the hypothesis: w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
   let hyp := eqE (optionT (prodT natT costT))
     (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (counted D) (envE (mkBVar 3) (mkBVar 2)))
     (someE (prodT natT costT) (pairE natT costT (mkBVar 1) (mkBVar 0)))
   -- inside the conclusion: w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, h = bvar 0
   let concl := mkApp4 (mkConst ``LE.le [Level.zero]) natT (mkConst ``instLENat) (mkBVar 2)
-    (mkApp3 (mkConst ``CompactCheck.numCorrect) (mkConst graph) (mkBVar 4) (mkConst task))
+    (mkApp3 (mkConst count) (mkConst graph) (mkBVar 4) (mkConst task))
   mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
     (mkForall `cost .default costT (mkForall `h .default hyp concl))))
 
@@ -247,14 +247,14 @@ def countedPlanned (D : Name) (p : Expr) : Expr := mkApp2 (mkConst D) p (mkConst
 /-- The soundness shape of a planned checker, for every plan:
     `∀ (p : List Nat) (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost),
       CostM.exec (D p Interp.counting) ⟨w, c⟩ = some (n, cost) → n ≤ numCorrect graph w task`. -/
-def soundTypePlanned (D graph task : Name) : Expr :=
+def soundTypePlanned (D graph task : Name) (count : Name := ``CompactCheck.numCorrect) : Expr :=
   -- inside the hypothesis: p = bvar 4, w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
   let hyp := eqE (optionT (prodT natT costT))
     (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (countedPlanned D (mkBVar 4)) (envE (mkBVar 3) (mkBVar 2)))
     (someE (prodT natT costT) (pairE natT costT (mkBVar 1) (mkBVar 0)))
   -- inside the conclusion: p = bvar 5, w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, h = bvar 0
   let concl := mkApp4 (mkConst ``LE.le [Level.zero]) natT (mkConst ``instLENat) (mkBVar 2)
-    (mkApp3 (mkConst ``CompactCheck.numCorrect) (mkConst graph) (mkBVar 4) (mkConst task))
+    (mkApp3 (mkConst count) (mkConst graph) (mkBVar 4) (mkConst task))
   mkForall `p .default listNatT (mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
     (mkForall `cost .default costT (mkForall `h .default hyp concl)))))
 
@@ -308,16 +308,28 @@ def soundTypeRealPlanned (D graph task : Name) : Expr :=
   mkForall `p .default listNatT (mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
     (mkForall `cost .default costT (mkForall `hq .default hq (mkForall `h .default hyp concl))))))
 
+/-- `numWrong` (SpecWrong.lean), named: this program does not import it. -/
+def numWrongName : Name := `CompactCheck.numWrong
+
 /-- The soundness statement asked of the checker `D` on the protected module `prot`: on tokens (`soundType`) or,
     when the protected `task` is a real task, on real inputs (`soundTypeReal`); an error when the protected
     module lacks what the statement names. -/
-def soundStatement (kenv : Kernel.Environment) (prot D : Name) (planned : Bool) : Except String Expr :=
+def soundStatement (kenv : Kernel.Environment) (prot D : Name) (planned : Bool) (wrong : Bool := false) :
+    Except String Expr :=
   let graph := prot ++ `graph
   let task := prot ++ `task
   match kenv.find? task with
   | none => .error s!"the protected module has no constant {task}"
   | some ci =>
-    if ci.type == rtaskT then
+    if wrong then
+      -- a proof of wrong inputs (policy v24, SpecWrong.lean): the same shape with `numWrong` for `numCorrect`,
+      -- named, since this program does not import it. Networks on tokens only so far.
+      if ci.type == rtaskT then
+        .error "a proof of wrong inputs is not yet taken for a network on real inputs"
+      else if (kenv.find? numWrongName).isNone then
+        .error s!"the candidate's imports have no {numWrongName}, which the statement of a proof of wrong inputs names: import CompactCheck.SpecWrong"
+      else .ok (if planned then soundTypePlanned D graph task numWrongName else soundType D graph task numWrongName)
+    else if ci.type == rtaskT then
       match [`CompactCheck.QuantileBounds, `CompactCheck.CellsBound].find? (fun c => (kenv.find? c).isNone) with
       | some c => .error s!"the protected module's imports have no {c}, which the statement on real inputs names"
       | none => .ok (if planned then soundTypeRealPlanned D graph task else soundTypeReal D graph task)
@@ -498,7 +510,7 @@ def generalMayUse (_prot : Name) (n : Name) : Bool :=
   n.getRoot != `Protected || protectedGraphOrTask n
 
 def runScore (prot D sound : Name) (inst? : Option Name) (n bill : Nat) (trusted : List Name) (oleans : List String)
-    (planned : Bool := false) : IO UInt32 := do
+    (planned : Bool := false) (wrong : Bool := false) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules (trusted.toArray.map fun m => { module := m : Import }) {} (trustLevel := 0)
   let kenv := env.toKernelEnv
@@ -535,7 +547,7 @@ def runScore (prot D sound : Name) (inst? : Option Name) (n bill : Nat) (trusted
     | .ok r => pure r
     | .error e => return ← rejected e
   let t0 ← IO.monoMsNow
-  let soundT ← match soundStatement kenv prot D planned with
+  let soundT ← match soundStatement kenv prot D planned wrong with
     | .ok t => pure t
     | .error e => return ← rejected e
   let kenv ← match ← challenge kenv `Challenge.sound soundT sound with
@@ -1020,6 +1032,7 @@ def usage : String :=
   "       acceptcheck score <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck score-planned <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck sound[-planned] <protected module> <checker> <sound> <trusted modules...> -- <candidate oleans...>\n" ++
+  "       acceptcheck sound-wrong[-planned] <protected module> <checker> <sound> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck check-score <target> <candidate const> <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck check-score-planned <target> <candidate const> <protected module> <checker> <sound> <instance> <count> <bill> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck lemma <theorem> <trusted modules...> -- <candidate oleans...>\n" ++
@@ -1045,13 +1058,14 @@ def checkScore (target cand prot D sound inst n bill : String) (rest : List Stri
 /-- `sound[-planned]`: the general part of a scored proof alone. Every constant of the candidate is replayed,
     the general layer first and timed, and the kernel is asked for the soundness statement of the checker. No
     instance is asked for: the service runs the compiled checker for the count and the bill (`probe`). -/
-def soundOnly (prot D sound : String) (rest : List String) (planned : Bool) : IO UInt32 := do
+def soundOnly (prot D sound : String) (rest : List String) (planned : Bool) (wrong : Bool := false) : IO UInt32 := do
   let (trusted, oleans) := rest.span (· != "--")
   let oleans := oleans.drop 1
   if oleans.isEmpty then
     IO.eprintln usage
     return 2
   Accept.runScore prot.toName D.toName sound.toName none 0 0 (trusted.map String.toName) oleans (planned := planned)
+    (wrong := wrong)
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -1090,6 +1104,10 @@ def main (args : List String) : IO UInt32 := do
     soundOnly prot D sound rest false
   | "sound-planned" :: prot :: D :: sound :: rest =>
     soundOnly prot D sound rest true
+  | "sound-wrong" :: prot :: D :: sound :: rest =>  -- a proof of wrong inputs: n ≤ numWrong (policy v24)
+    soundOnly prot D sound rest false (wrong := true)
+  | "sound-wrong-planned" :: prot :: D :: sound :: rest =>
+    soundOnly prot D sound rest true (wrong := true)
   | "check-score" :: target :: cand :: prot :: D :: sound :: inst :: n :: bill :: rest =>
     checkScore target cand prot D sound inst n bill rest false
   | "check-score-planned" :: target :: cand :: prot :: D :: sound :: inst :: n :: bill :: rest =>

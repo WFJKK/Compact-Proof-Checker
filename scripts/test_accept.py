@@ -458,7 +458,7 @@ def test_a_checker_may_compare_a_list_with_the_empty_list(work, tmp_path):
     assert r["status"] == "accepted", r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v23"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v24"
 
 
 # ---- the protected modules: the network apart from the claim (17 November 2026) --------------------------------
@@ -1153,7 +1153,7 @@ def test_a_proof_whose_run_the_service_makes_is_scored_by_the_compiled_run(work)
     assert s["last_bits"]["passed"] is True and s["last_bits"]["runs"] == k["last_bits"]["runs"]
     assert [x["step"] for x in r["steps"]] == ["protected", "compile", "closure", "kernel", "run"]
     assert next(x for x in r["steps"] if x["step"] == "kernel")["scores"] is True
-    assert r["policy_version"] == "open-lane-policy-v23"
+    assert r["policy_version"] == "open-lane-policy-v24"
 
 
 def test_a_network_under_an_alias_is_the_same_network_with_other_module_names(work, tmp_path):
@@ -1180,6 +1180,42 @@ def test_a_network_under_an_alias_is_the_same_network_with_other_module_names(wo
     # an alias is a short plain name
     bad = submit(run_variant(tmp_path, "bad-alias", lean, network_as="../model"), work)
     assert bad["status"] == "rejected" and "alias" in bad["reason"]
+
+
+WRONG = PROJECT / "examples" / "open_lane" / "max2_tiny_wrong"
+
+
+def test_a_proof_of_wrong_inputs_is_asked_for_numWrong(work, tmp_path):
+    """Policy v24: with `"claim": "wrong"` the kernel is asked for `n ≤ numWrong graph w task` (SpecWrong.lean), and
+    the count of the service's run is a number of wrong inputs. examples/open_lane/max2_tiny_wrong counts none, on
+    a network that answers every input correctly: accepted and scored like any proof, and the receipt says which
+    claim it is. The statement is the claim's: a proof of correct inputs is not one of wrong inputs, nor the
+    other way round."""
+    r = submit(WRONG, work)
+    assert r["status"] == "accepted" and r["claim"] == "wrong" and r["certified_count"] == 0, r["reason"]
+    assert r["run"] == "compiled" and r["scoring"]["status"] == "scored" and r["scoring"]["length"] == 80
+    assert set(r["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
+    assert r["policy_version"] == "open-lane-policy-v24"
+    assert submit(RUN, work)["claim"] == "right"  # a submission without the field is of correct inputs
+    # the run example's soundness theorem is about numCorrect: not what a proof of wrong inputs must prove
+    right_as_wrong = submit(run_variant(tmp_path, "right-as-wrong", scored_claim="wrong"), work)
+    assert right_as_wrong["status"] == "rejected" and right_as_wrong["certified_count"] is None
+    # and this example's is about numWrong: not what a proof of correct inputs must prove
+    d = tmp_path / "wrong-as-right"
+    shutil.copytree(WRONG, d)
+    m = json.loads((d / "manifest.json").read_text())
+    m["candidate_id"] = "wrong-as-right"
+    m["scored"]["claim"] = "right"
+    (d / "manifest.json").write_text(json.dumps(m))
+    wrong_as_right = submit(d, work)
+    assert wrong_as_right["status"] == "rejected" and wrong_as_right["certified_count"] is None
+    # only with the run the service makes, and only the two claims
+    m["scored"].update(claim="wrong", run="kernel", instance="Candidate.Max2TinyWrong.D_sound", claimed_bill=0)
+    m["claimed_count"], m["theorem"] = 0, "Candidate.Max2TinyWrong.D_sound"
+    (d / "manifest.json").write_text(json.dumps(m))
+    assert "scored.run compiled" in submit(d, work)["reason"]
+    bad = submit(run_variant(tmp_path, "no-such-claim", scored_claim="neither"), work)
+    assert bad["status"] == "rejected" and "scored.claim must be one of" in bad["reason"]
 
 
 def general_layer(source: str, claim_module: str, network_module: str) -> str:
@@ -1318,7 +1354,7 @@ def test_a_planned_checker_is_scored_and_its_plan_is_free(work):
     assert s["bill"] == 60 * 63 and s["read"] == 0 and s["length"] == s["bill"] + s["extract"] + s["read"]
     assert s["plan_entries"] == 64 and s["description_size"] <= s["size_budget"]
     assert s["plan_bits"] == 184 <= s["plan_bits_budget"] == s["weight_bits"] // 4  # 60 ones, 4 zeros: 60 * 3 + 4
-    assert r["policy_version"] == "open-lane-policy-v23"
+    assert r["policy_version"] == "open-lane-policy-v24"
 
 
 def test_a_planned_soundness_proof_must_hold_for_every_plan(work, tmp_path):
@@ -1394,7 +1430,7 @@ def test_a_proof_may_import_the_library_of_general_theorems(work, tmp_path):
         pytest.skip("needs the library built: lake build MechLib")
     r = submit(PROJECT / "examples" / "open_lane" / "mechlib_lemma", work)
     assert r["status"] == "accepted", r["reason"]
-    assert r["claim_kind"] == "auxiliary" and r["certified_count"] is None and r["policy_version"] == "open-lane-policy-v23"
+    assert r["claim_kind"] == "auxiliary" and r["certified_count"] is None and r["policy_version"] == "open-lane-policy-v24"
     assert "MechLib.softmax" in r["statement"] and set(r["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
     lean = (PROJECT / "examples" / "open_lane" / "mechlib_lemma" / "Candidate" / "MechLibLemma.lean").read_text()
     other = variant(tmp_path, "other-library", lean=lean.replace("import MechLib.ReLU", "import OtherLib.ReLU"),
@@ -2062,7 +2098,7 @@ def test_a_checker_may_build_a_graph_of_the_linear_family_and_run_single_on_it(w
     assert r["status"] == "accepted" and r["certified_count"] == 64, r["reason"]
     s = r["scoring"]
     assert s["status"] == "scored", s
-    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v23"
+    assert s["bill"] == 64 * 63 and r["policy_version"] == "open-lane-policy-v24"
 
 
 def test_weight_sizes_are_read_for_free(work, tmp_path):

@@ -20,6 +20,20 @@ The modules live under `Candidate/` and may import only each other, the submissi
 for the network's exported graph, exact weights and task, with `numCorrect` from `Spec.lean`: the number
 of inputs the network answers correctly over the reals, ties counting as wrong.
 
+A scored submission whose run the service makes may be a proof of wrong inputs: `"claim": "wrong"` in its
+scored block (policy v24). The kernel is then asked for
+
+    ∀ w c n cost, CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → n ≤ numWrong graph w task
+
+with `numWrong` of `CompactCheck/SpecWrong.lean`: the number of inputs whose output has another logit that
+equals or exceeds the label's. The module imports `CompactCheck.SpecWrong`. Everything else is as for a proof
+of correct inputs (the counted language, the size budget, the plan's bits, the bill, the last-bits test), and
+the receipt says which claim it is (`claim`: right or wrong). No input is both
+(`numCorrect_add_numWrong_le`), so a count C of correct inputs and a count W of wrong ones put the accuracy
+between C / T and 1 - W / T. Networks on tokens only so far. The library has no ready-made rule for a wrong
+input: `wrong_of_output` and `wrong_of_singleOk_false` are where such a proof ends, and what leads there is
+the proof's own. Example: `examples/open_lane/max2_tiny_wrong` (the statement, on a checker that counts none).
+
 A manifest may give the network another name for its protected modules, `"network_as": "model"` (policy v23;
 `--as model` on `compile`): the modules are then `Protected.N_model` and `Protected.N_model_c<claimed>`, with the
 same graph, weights, task and target, checked against the same network file. Nothing else changes: the count,

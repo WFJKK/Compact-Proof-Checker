@@ -64,3 +64,4 @@ import CompactCheck.CellCount
 import CompactCheck.QuantileTest
 import CompactCheck.Normal
 import CompactCheck.SpecReal
+import CompactCheck.SpecWrong

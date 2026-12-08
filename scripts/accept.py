@@ -267,7 +267,15 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # same network file, whose digest the receipt gives as before. The pipeline uses it so that an agent's modules,
 # and all it is shown, name the network `model` and not after what it was trained to do; the receipt keeps the
 # network's own id (`network`) beside the alias (`network_as`). Nothing changes in what is accepted or in any bill.
-POLICY_VERSION = "open-lane-policy-v23"
+# v24 (8 December 2026): a proof of wrong inputs. A scored submission whose run the service makes may say
+# `"claim": "wrong"` in its scored block: the kernel is then asked for the soundness statement with `numWrong` in
+# the place of `numCorrect` (CompactCheck/SpecWrong.lean; `acceptcheck sound-wrong`), so the count of the run is
+# a number of inputs the network answers wrongly, an upper bound on its accuracy. Everything else is as for a
+# proof of correct inputs: the counted language, the size budget, the plan's bits, the bill, the last-bits test.
+# The receipt says which claim it is (`claim`: right or wrong). Networks on tokens only so far; a network on real
+# inputs is refused. Nothing changes for a submission without the field.
+POLICY_VERSION = "open-lane-policy-v24"
+CLAIMS = ("right", "wrong")
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
 RUNS = ("kernel", "compiled")  # scored.run: who runs the checker on the network
@@ -716,6 +724,8 @@ def read_manifest(cdir: Path) -> dict:
         run = m["scored"].setdefault("run", "kernel")
         if run not in RUNS:
             raise Reject(f"scored.run must be one of {RUNS}")
+    if run == "kernel" and m["scored"].get("claim", "right") != "right":
+        raise Reject("a proof of wrong inputs (scored.claim wrong) is scored with the run the service makes: scored.run compiled")
     if run == "compiled":
         # the candidate proves soundness and claims no count: the service runs the checker (policy v15). The
         # theorem the kernel is asked for is the soundness theorem.
@@ -726,6 +736,8 @@ def read_manifest(cdir: Path) -> dict:
         for key in ("instance", "claimed_bill"):
             if key in m["scored"]:
                 raise Reject(f"with scored.run compiled there is no scored.{key}: the service runs the checker itself")
+        if m["scored"].setdefault("claim", "right") not in CLAIMS:
+            raise Reject(f"scored.claim must be one of {CLAIMS}")
         # claimed_count then claims nothing: as for a lemma, it names the claim's protected module, which modules
         # written for a kernel instance import (0 when left out; a module can import the network's own instead)
         m.update(theorem=m["scored"]["sound"], claimed_count=m.get("claimed_count", 0))
@@ -936,6 +948,7 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
         run = (manifest.get("scored") or {}).get("run")  # "kernel", "compiled", or None for a proof that is not scored
         receipt.update(candidate_id=manifest["candidate_id"], network=manifest["network"], theorem=manifest["theorem"],
                        claim_kind=manifest["kind"], run=run,
+                       **({"claim": manifest["scored"]["claim"]} if run == "compiled" else {}),
                        claimed_count=manifest["claimed_count"] if manifest["kind"] == "performance" and run != "compiled" else None)
         mode = box_mode(want_mode)
         receipt["isolation"] = mode if mode in ("landlock", "seatbelt") else "process (weak: no Landlock here)"
@@ -1005,7 +1018,8 @@ def submit(cdir: Path, repo: Path, work: Path, want_mode: str) -> dict:
         elif run == "compiled":
             # soundness alone goes to the kernel; the run on the network is made below, compiled
             scoring = score_before_kernel(scored, prot, net_json, trusted, oleans, ws, env, mode, lean, lp_all, receipt)
-            cmd = [str(acceptcheck_binary()), "sound" if scored.get("plan") is None else "sound-planned", prot["module"],
+            wrong = "-wrong" if scored.get("claim") == "wrong" else ""  # which count the soundness statement bounds
+            cmd = [str(acceptcheck_binary()), f"sound{wrong}" if scored.get("plan") is None else f"sound{wrong}-planned", prot["module"],
                    scored["checker"], scored["sound"]] + trusted + ["--"] + oleans
         else:
             if scored:
