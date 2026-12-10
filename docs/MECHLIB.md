@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-299 declarations in 28 files.
+303 declarations in 28 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -160,10 +160,11 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianPi_real_relu_eq_zero`: `{w : ι → ℝ} (hw : w ≠ 0) (b : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | relu (∑ i, w i * x i + b) = 0} = normalCdf (-b / √(∑ i, w i ^ 2))`
 - `stdGaussianPi_strictMono_comp_perm`: `{n : ℕ} (σ : Equiv.Perm (Fin n)) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
 
-## `MechLib/GaussianOrthants.lean`: Positive correlation of half-spaces under normal inputs (Harris, Slepian)
+## `MechLib/GaussianOrthants.lean`: Positive correlation of half-spaces and slabs under normal inputs (Harris, Slepian, Šidák)
 
 - `stdGaussianPi_real_halfspace_mul_le_inter`: `{ι : Type*} [Fintype ι] {u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) (b : ℝ) {E : Set (ι → ℝ)} (hE : MeasurableSet E) (hmono : ∀ x ∈ E, ∀ t : ℝ, 0 ≤ t → x + t • u ∈ E) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b ≤ ∑ i, u i * x i} * (Measure.pi fun _ : ι => gaussianReal 0 1).real E ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real ({x | b ≤ ∑ i, u i * x i} ∩ E)`
 - `stdGaussianPi_real_prod_le_forall`: `{ι κ : Type*} [Fintype ι] (s : Finset κ) {w : κ → ι → ℝ} (b : κ → ℝ) (hw : ∀ j ∈ s, ∀ k ∈ s, 0 ≤ ∑ i, w j i * w k i) : ∏ j ∈ s, (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b j ≤ ∑ i, w j i * x i} ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ s, b j ≤ ∑ i, w j i * x i}`
+- `stdGaussianPi_real_slab_mul_le_inter`: `{ι : Type*} [Fintype ι] {u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) (a : ℝ) (v : ι → ℝ) (c : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, u i * x i| ≤ a} * (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, v i * x i| ≤ c} ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real ({x | |∑ i, u i * x i| ≤ a} ∩ {x | |∑ i, v i * x i| ≤ c})`
 
 ## `MechLib/GaussianSlabs.lean`: Thin slabs and near ties under normal inputs
 
@@ -280,6 +281,9 @@ heading, to `MechLib/INDEX.md`.
 - `mul_normalPdf_le_normalCdf_sub`: `{a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) : (b - a) * normalPdf b ≤ normalCdf b - normalCdf a`
 - `normalCdf_sub_le_mul_normalPdf_of_nonpos`: `{a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) : normalCdf b - normalCdf a ≤ (b - a) * normalPdf b`
 - `mul_normalPdf_le_normalCdf_sub_of_nonpos`: `{a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) : (b - a) * normalPdf a ≤ normalCdf b - normalCdf a`
+- `normalPdf_le_of_abs_le`: `{x y : ℝ} (h : |y| ≤ |x|) : normalPdf x ≤ normalPdf y`
+- `normalCdf_window_antitone`: `{c m m' : ℝ} (hc : 0 ≤ c) (hm : 0 ≤ m) (hmm' : m ≤ m') : normalCdf (c - m') - normalCdf (-c - m') ≤ normalCdf (c - m) - normalCdf (-c - m)`
+- `gaussianReal_real_abs_add_le_anti`: `(v : ℝ≥0) {c m m' : ℝ} (hc : 0 ≤ c) (h : |m| ≤ |m'|) : (gaussianReal 0 v).real {z | |m' + z| ≤ c} ≤ (gaussianReal 0 v).real {z | |m + z| ≤ c}`
 
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 

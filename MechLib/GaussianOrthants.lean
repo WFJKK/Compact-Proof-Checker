@@ -1,8 +1,9 @@
 import MechLib.GaussianCones
 import MechLib.Moments
+import MechLib.NormalDensity
 
 /-!
-# Positive correlation of half-spaces under normal inputs (Harris, Slepian)
+# Positive correlation of half-spaces and slabs under normal inputs (Harris, Slepian, Šidák)
 
 For independent standard normal coordinates `x`.
 
@@ -15,6 +16,11 @@ For independent standard normal coordinates `x`.
   nonnegative inner products, `∏_j P(b j ≤ w j·x) ≤ P(b j ≤ w j·x for every j)`, for any
   thresholds `b j` (`stdGaussianPi_real_prod_le_forall`). With all `b j = 0` and nonzero `w j`, a
   cone cut out by `k` such half-spaces has probability at least `2^(-k)`.
+* Šidák for two slabs: for a unit vector `u`, any `v` and any `a`, `c`,
+  `P(|u·x| ≤ a) P(|v·x| ≤ c) ≤ P(|u·x| ≤ a and |v·x| ≤ c)`, whatever the angle between `u` and `v`
+  (`stdGaussianPi_real_slab_mul_le_inter`). The slice of the second slab is a window for a centred
+  normal law, which shrinks as the slice moves away from `0`
+  (`MechLib.gaussianReal_real_abs_add_le_anti`).
 -/
 
 namespace MechLib
@@ -287,5 +293,195 @@ theorem stdGaussianPi_real_prod_le_forall {ι κ : Type*} [Fintype ι] (s : Fins
           ≤ P.real {x | b j0 / r ≤ ∑ i, u i * x i} * P.real E :=
             mul_le_mul_of_nonneg_left ih' measureReal_nonneg
         _ ≤ P.real ({x | b j0 / r ≤ ∑ i, u i * x i} ∩ E) := key
+
+/-- Šidák for two slabs: for a unit vector `u`, any `v` and any `a`, `c`, the slabs `|u·x| ≤ a`
+and `|v·x| ≤ c` are positively correlated under independent standard normal inputs:
+`P(|u·x| ≤ a) P(|v·x| ≤ c) ≤ P(|u·x| ≤ a and |v·x| ≤ c)`. -/
+theorem stdGaussianPi_real_slab_mul_le_inter {ι : Type*} [Fintype ι] {u : ι → ℝ}
+    (hu : ∑ i, u i ^ 2 = 1) (a : ℝ) (v : ι → ℝ) (c : ℝ) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, u i * x i| ≤ a}
+        * (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, v i * x i| ≤ c}
+      ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real
+          ({x | |∑ i, u i * x i| ≤ a} ∩ {x | |∑ i, v i * x i| ≤ c}) := by
+  classical
+  by_cases hcneg : c < 0
+  · have hempty : {x : ι → ℝ | |∑ i, v i * x i| ≤ c} = ∅ := by
+      ext x
+      simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false, not_le]
+      exact lt_of_lt_of_le hcneg (abs_nonneg _)
+    rw [hempty, inter_empty, measureReal_empty, mul_zero]
+  push Not at hcneg
+  obtain ⟨n, hn⟩ : ∃ n, Fintype.card ι = n + 1 := by
+    refine Nat.exists_eq_succ_of_ne_zero fun h0 => ?_
+    rw [Fintype.card_eq_zero_iff] at h0
+    have : ∑ i, u i ^ 2 = 0 := Finset.sum_of_isEmpty _
+    linarith
+  have hv : Orthonormal ℝ (({0} : Set (Fin (n + 1))).domRestrict
+      (fun _ : Fin (n + 1) => (WithLp.toLp 2 u : EuclideanSpace ℝ ι))) := by
+    rw [orthonormal_iff_ite]
+    rintro ⟨i, hi⟩ ⟨j, hj⟩
+    simp only [mem_singleton_iff] at hi hj
+    subst hi
+    subst hj
+    simp only [Set.domRestrict, if_true]
+    rw [EuclideanSpace.inner_toLp_toLp]
+    simp only [dotProduct, star_trivial]
+    rw [← hu]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  obtain ⟨bb, hbb⟩ := hv.exists_orthonormalBasis_extension_of_card_eq (by simp [hn])
+  have hb0 : bb 0 = WithLp.toLp 2 u := hbb 0 (Set.mem_singleton 0)
+  set e : Fin (n + 1) → ι → ℝ := fun j i => (bb j).ofLp i with he
+  have horth : ∀ j k, ∑ i, e j i * e k i = if j = k then 1 else 0 := by
+    intro j k
+    have h := orthonormal_iff_ite.1 bb.orthonormal j k
+    rw [EuclideanSpace.inner_eq_star_dotProduct] at h
+    simp only [dotProduct, star_trivial] at h
+    rw [← h]
+    exact Finset.sum_congr rfl fun i _ => by simp only [he]; ring
+  set L : (ι → ℝ) → (Fin (n + 1) → ℝ) := fun x j => ∑ i, e j i * x i with hL
+  have hLm : Measurable L := measurable_pi_iff.2 fun j =>
+    Finset.measurable_sum _ fun i _ => (measurable_const_mul _).comp (measurable_pi_apply i)
+  have hmap := stdGaussianPi_map_orthonormal e horth
+  set Mm : (Fin (n + 1) → ℝ) → (ι → ℝ) := fun y i => ∑ j, y j * e j i with hM
+  have hMm : Measurable Mm := measurable_pi_iff.2 fun i =>
+    Finset.measurable_sum _ fun j _ => (measurable_pi_apply j).mul_const _
+  have hrec : ∀ x, Mm (L x) = x := by
+    intro x
+    have h := bb.sum_repr' (WithLp.toLp 2 x : EuclideanSpace ℝ ι)
+    funext i
+    have hi := congrArg (fun z : EuclideanSpace ℝ ι => z.ofLp i) h
+    simp only [WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply,
+      Pi.smul_apply, smul_eq_mul] at hi
+    rw [← hi]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [EuclideanSpace.inner_eq_star_dotProduct]
+    simp only [hL, he, dotProduct, star_trivial]
+    congr 1
+    exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+  have hL0 : ∀ x, L x 0 = ∑ i, u i * x i := by
+    intro x
+    simp only [hL, he, hb0, WithLp.ofLp_toLp]
+  set β : Fin (n + 1) → ℝ := fun j => ∑ i, v i * e j i with hβ
+  have hvL : ∀ x, ∑ i, v i * x i = ∑ j, β j * L x j := by
+    intro x
+    calc ∑ i, v i * x i = ∑ i, v i * Mm (L x) i := by rw [hrec x]
+      _ = ∑ j, β j * L x j := by
+        simp only [hM, hβ, Finset.mul_sum, Finset.sum_mul]
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
+  set U := {y : Fin (n + 1) → ℝ | |y 0| ≤ a} with hUdef
+  have hU : MeasurableSet U := measurableSet_le (by fun_prop) measurable_const
+  set V := {y : Fin (n + 1) → ℝ | |∑ j, β j * y j| ≤ c} with hVdef
+  have hV : MeasurableSet V := measurableSet_le (by fun_prop) measurable_const
+  have hUL : {x : ι → ℝ | |∑ i, u i * x i| ≤ a} = L ⁻¹' U := by
+    ext x
+    simp only [hUdef, mem_ofPred_eq, mem_preimage, hL0]
+  have hVL : {x : ι → ℝ | |∑ i, v i * x i| ≤ c} = L ⁻¹' V := by
+    ext x
+    simp only [hVdef, mem_ofPred_eq, mem_preimage, hvL]
+  set P := Measure.pi fun _ : Fin (n + 1) => gaussianReal 0 1 with hP
+  have htr : ∀ A, MeasurableSet A →
+      (Measure.pi fun _ : ι => gaussianReal 0 1).real (L ⁻¹' A) = P.real A := by
+    intro A hA
+    rw [measureReal_def, measureReal_def, ← Measure.map_apply hLm hA, hmap]
+  rw [hUL, hVL, ← Set.preimage_inter, htr U hU, htr V hV, htr _ (hU.inter hV)]
+  set φ := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) 0 with hφ
+  have hmp := measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => gaussianReal 0 1) 0
+  set Q := (gaussianReal 0 1).prod (Measure.pi fun _ : Fin n => gaussianReal 0 1) with hQ
+  have htr2 : ∀ A, MeasurableSet A → P.real A = Q.real (φ.symm ⁻¹' A) := by
+    intro A hA
+    have hpre : φ ⁻¹' (φ.symm ⁻¹' A) = A := by
+      ext y
+      simp only [mem_preimage, MeasurableEquiv.symm_apply_apply]
+    rw [measureReal_def, measureReal_def, ← hmp.measure_preimage
+      (φ.symm.measurable hA).nullMeasurableSet, hpre]
+  rw [htr2 U hU, htr2 V hV, htr2 _ (hU.inter hV)]
+  have hsymm0 : ∀ p : ℝ × (Fin n → ℝ), (φ.symm p) 0 = p.1 := by
+    intro p
+    simp [hφ, MeasurableEquiv.piFinSuccAbove_symm_apply]
+  have hsymmS : ∀ (p : ℝ × (Fin n → ℝ)) (k : Fin n), (φ.symm p) k.succ = p.2 k := by
+    intro p k
+    simp [hφ, MeasurableEquiv.piFinSuccAbove_symm_apply]
+  set γ : Fin n → ℝ := fun k => β k.succ with hγ
+  have hUsec : φ.symm ⁻¹' U = {p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} := by
+    ext p
+    simp only [mem_preimage, hUdef, mem_ofPred_eq, hsymm0]
+  have hVsec : φ.symm ⁻¹' V = {p : ℝ × (Fin n → ℝ) | |β 0 * p.1 + ∑ k, γ k * p.2 k| ≤ c} := by
+    ext p
+    simp only [mem_preimage, hVdef, mem_ofPred_eq, Fin.sum_univ_succ, hsymm0, hsymmS, hγ]
+  have hUm : MeasurableSet {p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} :=
+    measurableSet_le (by fun_prop) measurable_const
+  set S := {p : ℝ × (Fin n → ℝ) | |β 0 * p.1 + ∑ k, γ k * p.2 k| ≤ c} with hSdef
+  have hS : MeasurableSet S := measurableSet_le (by fun_prop) measurable_const
+  rw [Set.preimage_inter, hUsec, hVsec, measureReal_prod_eq_integral hUm,
+    measureReal_prod_eq_integral hS, measureReal_prod_eq_integral (hUm.inter hS)]
+  set Pn := Measure.pi fun _ : Fin n => gaussianReal 0 1 with hPn
+  set h : ℝ → ℝ := fun t => Pn.real (Prod.mk t ⁻¹' S) with hh
+  have hhm : Measurable h := (measurable_measure_prodMk_left hS).ennreal_toReal
+  -- the slice of the second slab is a window for `γ·r ~ N(0, ‖γ‖²)`
+  have hslice : ∀ t : ℝ, h t = (gaussianReal 0 (.mk (∑ k, γ k ^ 2)
+      (Finset.sum_nonneg fun k _ => sq_nonneg (γ k)))).real {z | |β 0 * t + z| ≤ c} := by
+    intro t
+    have hm : Measurable (fun r : Fin n → ℝ => ∑ k, γ k * r k) :=
+      Finset.measurable_sum _ fun k _ => (measurable_const_mul _).comp (measurable_pi_apply k)
+    have hset : Prod.mk t ⁻¹' S = (fun r : Fin n → ℝ => ∑ k, γ k * r k) ⁻¹'
+        {z | |β 0 * t + z| ≤ c} := by
+      ext r
+      simp only [hSdef, mem_preimage, mem_ofPred_eq]
+    show Pn.real (Prod.mk t ⁻¹' S) = _
+    rw [hset, measureReal_def, measureReal_def, ← Measure.map_apply hm
+      (measurableSet_le (by fun_prop) measurable_const), stdGaussianPi_map_sum_mul]
+  have hanti : ∀ s s' : ℝ, |s| ≤ |s'| → h s' ≤ h s := by
+    intro s s' hss'
+    rw [hslice, hslice]
+    refine gaussianReal_real_abs_add_le_anti _ hcneg ?_
+    rw [abs_mul, abs_mul]
+    exact mul_le_mul_of_nonneg_left hss' (abs_nonneg _)
+  have hsecU : ∀ t : ℝ, Pn.real (Prod.mk t ⁻¹' {p : ℝ × (Fin n → ℝ) | |p.1| ≤ a})
+      = {t : ℝ | |t| ≤ a}.indicator 1 t := by
+    intro t
+    by_cases hta : |t| ≤ a
+    · rw [indicator_of_mem (show t ∈ {t : ℝ | |t| ≤ a} from hta)]
+      have : Prod.mk t ⁻¹' {p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} = univ := by
+        ext r
+        simp [hta]
+      rw [this, probReal_univ, Pi.one_apply]
+    · rw [indicator_of_notMem (show t ∉ {t : ℝ | |t| ≤ a} from hta)]
+      have : Prod.mk t ⁻¹' {p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} = ∅ := by
+        ext r
+        simp [hta]
+      rw [this, measureReal_empty]
+  have hsecUS : ∀ t : ℝ, Pn.real (Prod.mk t ⁻¹' ({p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} ∩ S))
+      = {t : ℝ | |t| ≤ a}.indicator 1 t * h t := by
+    intro t
+    by_cases hta : |t| ≤ a
+    · rw [indicator_of_mem (show t ∈ {t : ℝ | |t| ≤ a} from hta), Pi.one_apply, one_mul]
+      congr 1
+      ext r
+      simp [hta]
+    · rw [indicator_of_notMem (show t ∉ {t : ℝ | |t| ≤ a} from hta), zero_mul]
+      have : Prod.mk t ⁻¹' ({p : ℝ × (Fin n → ℝ) | |p.1| ≤ a} ∩ S) = ∅ := by
+        ext r
+        simp [hta]
+      rw [this, measureReal_empty]
+  simp_rw [hsecU, hsecUS]
+  have hfm : Measurable ({t : ℝ | |t| ≤ a}.indicator (1 : ℝ → ℝ)) :=
+    measurable_one.indicator (measurableSet_le (by fun_prop) measurable_const)
+  refine integral_mul_integral_le_integral_mul (C := 1) (D := 1) hfm hhm
+    (fun t => ?_) (fun t => ?_) (fun x y => ?_)
+  · by_cases ht : t ∈ {t : ℝ | |t| ≤ a} <;> simp [indicator, ht]
+  · rw [abs_of_nonneg measureReal_nonneg]
+    exact measureReal_le_one
+  · have hind : ∀ s s' : ℝ, |s| ≤ |s'| → {t : ℝ | |t| ≤ a}.indicator (1 : ℝ → ℝ) s'
+        ≤ {t : ℝ | |t| ≤ a}.indicator (1 : ℝ → ℝ) s := by
+      intro s s' hss'
+      by_cases hs' : |s'| ≤ a
+      · have hs : |s| ≤ a := hss'.trans hs'
+        simp [indicator, hs, hs']
+      · by_cases hs : |s| ≤ a <;> simp [indicator, hs, hs']
+    rcases le_total |x| |y| with hxy | hxy
+    · exact mul_nonneg (sub_nonneg.2 (hind x y hxy)) (sub_nonneg.2 (hanti x y hxy))
+    · exact mul_nonneg_of_nonpos_of_nonpos (sub_nonpos.2 (hind y x hxy))
+        (sub_nonpos.2 (hanti y x hxy))
 
 end MechLib

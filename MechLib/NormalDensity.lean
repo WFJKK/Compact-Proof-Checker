@@ -31,6 +31,10 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
   `(b - a) φ(b) ≤ Φ(b) - Φ(a) ≤ (b - a) φ(a)` (`mul_normalPdf_le_normalCdf_sub`,
   `normalCdf_sub_le_mul_normalPdf`; the `_of_nonpos` forms for `[a, b] ⊆ (-∞, 0]`). Splitting an
   interval into pieces brackets `Φ` anywhere by rationals, given rational brackets for `exp`.
+* A window of fixed width catches less of a centred normal law the farther it sits from `0`:
+  `|y| ≤ |x|` gives `φ(x) ≤ φ(y)` (`normalPdf_le_of_abs_le`), so
+  `Φ(c - m) - Φ(-c - m)` decreases in `m ≥ 0` (`normalCdf_window_antitone`), and for
+  `Z ~ N(0, v)`, `P(|m + Z| ≤ c)` decreases in `|m|` (`gaussianReal_real_abs_add_le_anti`).
 * `exp (-u) ≤ 1 - u + u²/2` for `u ≥ 0` (`exp_neg_le_one_sub_add_sq_div_two`).
 * About `φ` itself: continuous, integrable, also times `z` and `z²`, its derivative, and its limit
   `0` at infinity (`continuous_normalPdf`, `integrable_normalPdf`, `hasDerivAt_neg_normalPdf`,
@@ -523,5 +527,141 @@ theorem mul_normalPdf_le_normalCdf_sub_of_nonpos {a b : ℝ} (hb : b ≤ 0) (hab
   have h := mul_normalPdf_le_normalCdf_sub (a := -b) (b := -a) (by linarith) (by linarith)
   rw [normalCdf_neg, normalCdf_neg, normalPdf_neg] at h
   linarith
+
+section Window
+open intervalIntegral
+/-- The density is larger nearer `0`: `|y| ≤ |x|` gives `φ(x) ≤ φ(y)`. -/
+theorem normalPdf_le_of_abs_le {x y : ℝ} (h : |y| ≤ |x|) : normalPdf x ≤ normalPdf y := by
+  rw [normalPdf_def, normalPdf_def]
+  have hsq : y ^ 2 ≤ x ^ 2 := by
+    have := pow_le_pow_left₀ (abs_nonneg y) h 2
+    rwa [sq_abs, sq_abs] at this
+  have : rexp (-x ^ 2 / 2) ≤ rexp (-y ^ 2 / 2) := by
+    rw [Real.exp_le_exp]
+    linarith
+  exact mul_le_mul_of_nonneg_left this (inv_nonneg.2 (Real.sqrt_nonneg _))
+
+/-- A window of fixed width `2c` slid away from `0` catches less of the standard normal law:
+for `c ≥ 0` and `0 ≤ m ≤ m'`, `Φ(c - m') - Φ(-c - m') ≤ Φ(c - m) - Φ(-c - m)`. -/
+theorem normalCdf_window_antitone {c m m' : ℝ} (hc : 0 ≤ c) (hm : 0 ≤ m) (hmm' : m ≤ m') :
+    normalCdf (c - m') - normalCdf (-c - m') ≤ normalCdf (c - m) - normalCdf (-c - m) := by
+  set δ := m' - m with hδ
+  have hδ0 : 0 ≤ δ := sub_nonneg.2 hmm'
+  set A := -c - m with hA
+  set B := c - m with hB
+  have hint : ∀ a b : ℝ, IntervalIntegrable normalPdf volume a b :=
+    fun a b => continuous_normalPdf.intervalIntegrable a b
+  have hΦ : ∀ a b : ℝ, a ≤ b → normalCdf b - normalCdf a = ∫ s in a..b, normalPdf s := by
+    intro a b hab
+    rw [integral_of_le hab]
+    have hsub : Iic a ⊆ Iic b := Iic_subset_Iic.2 hab
+    have hdiff : Iic b \ Iic a = Ioc a b := by
+      ext x
+      simp only [Set.mem_sdiff, mem_Iic, mem_Ioc, not_le]
+      exact ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+    rw [normalCdf_def, normalCdf_def, ← measureReal_sdiff hsub measurableSet_Iic, hdiff,
+      measureReal_def, gaussianReal_apply_eq_integral 0 one_ne_zero,
+      ENNReal.toReal_ofReal
+        (setIntegral_nonneg measurableSet_Ioc fun x _ => gaussianPDFReal_nonneg _ _ _)]
+    exact setIntegral_congr_fun measurableSet_Ioc fun z _ => (normalPdf_eq_gaussianPDFReal z).symm
+  have e1 : c - m' = B - δ := by rw [hB, hδ]; ring
+  have e2 : -c - m' = A - δ := by rw [hA, hδ]; ring
+  rw [e1, e2, hΦ (A - δ) (B - δ) (by rw [hA, hB]; linarith),
+    hΦ A B (by rw [hA, hB]; linarith)]
+  -- split both integrals at A and at B - δ
+  rw [← integral_add_adjacent_intervals (hint (A - δ) A) (hint A (B - δ)),
+    ← integral_add_adjacent_intervals (hint A (B - δ)) (hint (B - δ) B)]
+  -- the right-hand piece is the left-hand piece moved by 2c, where the density is larger
+  have hshift : ∫ s in (B - δ)..B, normalPdf s = ∫ s in (A - δ)..A, normalPdf (s + 2 * c) := by
+    rw [integral_comp_add_right normalPdf (2 * c)]
+    congr 1 <;> rw [hA, hB] <;> ring
+  have hmono : ∫ s in (A - δ)..A, normalPdf s ≤ ∫ s in (A - δ)..A, normalPdf (s + 2 * c) := by
+    refine integral_mono_on (by linarith) (hint _ _)
+      ((continuous_normalPdf.comp (continuous_id.add continuous_const)).intervalIntegrable _ _)
+      fun s hs => normalPdf_le_of_abs_le ?_
+    have hs' : s ≤ -c := by
+      have := hs.2
+      rw [hA] at this
+      linarith
+    rcases le_or_gt 0 (s + 2 * c) with h | h
+    · rw [abs_of_nonneg h, abs_of_nonpos (by linarith)]
+      linarith
+    · rw [abs_of_neg h, abs_of_nonpos (by linarith)]
+      linarith
+  linarith [hshift, hmono]
+
+end Window
+
+/-- A centred normal law catches less of a window of width `2c` the farther its centre `-m` is from
+`0`: for `c ≥ 0` and `|m| ≤ |m'|`, `P(|m' + Z| ≤ c) ≤ P(|m + Z| ≤ c)` for `Z ~ N(0, v)`. -/
+theorem gaussianReal_real_abs_add_le_anti (v : ℝ≥0) {c m m' : ℝ} (hc : 0 ≤ c) (h : |m| ≤ |m'|) :
+    (gaussianReal 0 v).real {z | |m' + z| ≤ c} ≤ (gaussianReal 0 v).real {z | |m + z| ≤ c} := by
+  -- the law is symmetric, so only `|m|` matters
+  have heven : ∀ s : ℝ, (gaussianReal 0 v).real {z | |-s + z| ≤ c}
+      = (gaussianReal 0 v).real {z | |s + z| ≤ c} := by
+    intro s
+    have hS : MeasurableSet {z : ℝ | |s + z| ≤ c} :=
+      measurableSet_le (by fun_prop) measurable_const
+    have hpre : {z : ℝ | |-s + z| ≤ c} = (fun x : ℝ => -x) ⁻¹' {z | |s + z| ≤ c} := by
+      ext z
+      simp only [mem_ofPred_eq, mem_preimage]
+      rw [← abs_neg]
+      ring_nf
+    rw [hpre, measureReal_def, measureReal_def, ← Measure.map_apply measurable_neg hS,
+      gaussianReal_map_neg, neg_zero]
+  have habs : ∀ s : ℝ, (gaussianReal 0 v).real {z | |s + z| ≤ c}
+      = (gaussianReal 0 v).real {z | |(|s|) + z| ≤ c} := by
+    intro s
+    rcases le_total 0 s with hs | hs
+    · rw [abs_of_nonneg hs]
+    · rw [abs_of_nonpos hs, heven]
+  rw [habs m, habs m']
+  set p := |m| with hp
+  set p' := |m'| with hp'
+  have hp0 : 0 ≤ p := abs_nonneg m
+  by_cases hv : v = 0
+  · subst hv
+    rw [gaussianReal_zero_var]
+    have hd : ∀ q : ℝ,
+        (Measure.dirac (0 : ℝ)).real {z | |q + z| ≤ c} = if |q| ≤ c then 1 else 0 := by
+      intro q
+      rw [measureReal_def, Measure.dirac_apply' _ (measurableSet_le (by fun_prop) measurable_const)]
+      by_cases hq : |q| ≤ c
+      · simp [indicator, hq]
+      · simp [indicator, hq]
+    rw [hd, hd]
+    by_cases h1 : |p'| ≤ c
+    · have h2 : |p| ≤ c := by
+        rw [abs_of_nonneg hp0]
+        rw [abs_of_nonneg (hp0.trans h)] at h1
+        linarith
+      simp [h1, h2]
+    · by_cases h2 : |p| ≤ c <;> simp [h1, h2]
+  · -- through Φ
+    have hv0 : (0 : ℝ) < v := lt_of_le_of_ne v.2 (by exact_mod_cast Ne.symm hv)
+    set σ := √(v : ℝ) with hσ
+    have hσ0 : 0 < σ := Real.sqrt_pos.2 hv0
+    haveI := nullSingletonClass_gaussianReal (μ := 0) hv
+    have hwin : ∀ q : ℝ, (gaussianReal 0 v).real {z | |q + z| ≤ c}
+        = normalCdf ((c - q) / σ) - normalCdf ((-c - q) / σ) := by
+      intro q
+      have hset : {z : ℝ | |q + z| ≤ c} = Icc (-c - q) (c - q) := by
+        ext z
+        simp only [mem_ofPred_eq, mem_Icc, abs_le]
+        constructor <;> intro hz <;> constructor <;> linarith [hz.1, hz.2]
+      have hle : -c - q ≤ c - q := by linarith
+      have hdiff : Iic (c - q) \ Iic (-c - q) = Ioc (-c - q) (c - q) := by
+        ext x
+        simp only [Set.mem_sdiff, mem_Iic, mem_Ioc, not_le]
+        exact ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+      rw [hset, ← measureReal_congr (Ioc_ae_eq_Icc (a := -c - q) (b := c - q)),
+        ← hdiff, measureReal_sdiff (Iic_subset_Iic.2 hle) measurableSet_Iic,
+        gaussianReal_real_Iic 0 hv, gaussianReal_real_Iic 0 hv, sub_zero, sub_zero]
+    rw [hwin, hwin]
+    have e : ∀ q : ℝ, (c - q) / σ = c / σ - q / σ ∧ (-c - q) / σ = -(c / σ) - q / σ :=
+      fun q => ⟨by ring, by ring⟩
+    rw [(e p).1, (e p).2, (e p').1, (e p').2]
+    exact normalCdf_window_antitone (div_nonneg hc hσ0.le) (div_nonneg hp0 hσ0.le)
+      (div_le_div_of_nonneg_right h hσ0.le)
 
 end MechLib
