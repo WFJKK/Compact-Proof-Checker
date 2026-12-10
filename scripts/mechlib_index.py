@@ -24,18 +24,23 @@ IMPORT = re.compile(r"^import\s+(\S+)")
 FOREIGN = re.compile(r"\b(CompactCheck|Protected|Candidate|Interp|Checker|numCorrect|Weights)\b")
 POINTERS = """Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
 convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
-(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`), the rearrangement inequality
-(`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
-symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
-This library adds what Mathlib lacks.
+(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`, for integrals `ConvexOn.map_integral_le`), the
+rearrangement inequality (`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the
+spectral theorem for symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier
+transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gaussianReal`), products of measures
+(`MeasureTheory.Measure.pi`), the standard normal law on an inner product space and its invariance under rotations
+(`ProbabilityTheory.stdGaussian`, `ProbabilityTheory.stdGaussian_map`), sums of independent normal variables
+(`ProbabilityTheory.gaussianReal_add_gaussianReal_of_indepFun`), Markov's and Chebyshev's inequalities
+(`MeasureTheory.mul_meas_ge_le_integral_of_nonneg`, `ProbabilityTheory.meas_ge_le_variance_div_sq`), polar
+coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 """
 # docs/MECHLIB.md, for whoever works on the Lean project
 HEAD = """# MechLib: general theorems for proofs about small networks
 
 A Lake library of this project beside `CompactCheck`. It imports Mathlib alone and names no network, task or
-checker: every statement is about numbers, finite sums, functions and matrices. A proof may import it as it may
-import Mathlib (the acceptance service's policy v22), with `import MechLib.<File>` or `import MechLib` for all of
-it. Its theorems rest on the standard axioms.
+checker: every statement is about numbers, finite sums, functions, matrices and probability measures. A proof
+may import it as it may import Mathlib (the acceptance service's policy v22), with `import MechLib.<File>` or
+`import MechLib` for all of it. Its theorems rest on the standard axioms.
 
     lake build MechLib
 
@@ -49,7 +54,8 @@ heading, to `MechLib/INDEX.md`.
 # MechLib/INDEX.md, for whoever reads the library: the list, and nothing about the project around it
 HEAD_INDEX = """# MechLib: general theorems
 
-Every statement is about numbers, finite sums, functions and matrices. The files import Mathlib alone. Import
+Every statement is about numbers, finite sums, functions, matrices and probability measures. The files import
+Mathlib alone. Import
 one with `import MechLib.<File>`, or all of them with `import MechLib`; the names are in the namespace `MechLib`.
 Every theorem here is proved, on the standard axioms.
 

@@ -1,18 +1,24 @@
 # MechLib: general theorems
 
-Every statement is about numbers, finite sums, functions and matrices. The files import Mathlib alone. Import
+Every statement is about numbers, finite sums, functions, matrices and probability measures. The files import
+Mathlib alone. Import
 one with `import MechLib.<File>`, or all of them with `import MechLib`; the names are in the namespace `MechLib`.
 Every theorem here is proved, on the standard axioms.
 
 Mathlib already has much that such proofs use, under its own names: the positive part `x⁺` for ReLU (`posPart`),
 convex combinations (`Finset.centerMass`), Cauchy-Schwarz (`Finset.sum_mul_sq_le_sq_mul_sq`), Hölder
-(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`), the rearrangement inequality
-(`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the spectral theorem for
-symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier transform on `ZMod N`.
-This library adds what Mathlib lacks.
+(`Real.inner_le_Lp_mul_Lq`), Jensen (`ConvexOn.map_sum_le`, for integrals `ConvexOn.map_integral_le`), the
+rearrangement inequality (`MonovaryOn.sum_smul_comp_perm_le_sum_smul`), Gershgorin (`eigenvalue_mem_ball`), the
+spectral theorem for symmetric matrices (`Matrix.IsHermitian`), operator norms of matrices, the discrete Fourier
+transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gaussianReal`), products of measures
+(`MeasureTheory.Measure.pi`), the standard normal law on an inner product space and its invariance under rotations
+(`ProbabilityTheory.stdGaussian`, `ProbabilityTheory.stdGaussian_map`), sums of independent normal variables
+(`ProbabilityTheory.gaussianReal_add_gaussianReal_of_indepFun`), Markov's and Chebyshev's inequalities
+(`MeasureTheory.mul_meas_ge_le_integral_of_nonneg`, `ProbabilityTheory.meas_ge_le_variance_div_sq`), polar
+coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-167 declarations in 16 files.
+233 declarations in 21 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -65,6 +71,16 @@ This library adds what Mathlib lacks.
 - `le_of_convexOn_of_corners`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} {M : ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) (hM : ∀ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) → f y ≤ M) : f x ≤ M`
 - `exists_corner_le_of_concaveOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConcaveOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f y ≤ f x`
 
+## `MechLib/Events.lean`: Probabilities of events, bounded through pieces
+
+- `sum_measure_le_of_subset`: `{s : Finset ι} {P : ι → Set α} {A : Set α} (hd : (s : Set ι).PairwiseDisjoint P) (hm : ∀ i ∈ s, MeasurableSet (P i)) (hA : ∀ i ∈ s, P i ⊆ A) : ∑ i ∈ s, μ (P i) ≤ μ A`
+- `measure_add_sum_measure_le_of_disjoint`: `{s : Finset ι} {P : ι → Set α} {A : Set α} (hd : (s : Set ι).PairwiseDisjoint P) (hm : ∀ i ∈ s, MeasurableSet (P i)) (hA : ∀ i ∈ s, Disjoint (P i) A) : μ A + ∑ i ∈ s, μ (P i) ≤ μ univ`
+- `measure_univ_le_add_sum_compl`: `(s : Finset ι) {A : ι → Set α} {C : Set α} (hC : (⋂ j ∈ s, A j) ⊆ C) : μ univ ≤ μ C + ∑ j ∈ s, μ (A j)ᶜ`
+- `one_sub_sum_le_measureReal`: `[IsProbabilityMeasure μ] (s : Finset ι) {A : ι → Set α} {C : Set α} (hC : (⋂ j ∈ s, A j) ⊆ C) : 1 - ∑ j ∈ s, μ.real (A j)ᶜ ≤ μ.real C`
+- `measureReal_union_three`: `[IsFiniteMeasure μ] {A B C : Set α} (hB : MeasurableSet B) (hC : MeasurableSet C) : μ.real (A ∪ B ∪ C) = μ.real A + μ.real B + μ.real C - μ.real (A ∩ B) - μ.real (A ∩ C) - μ.real (B ∩ C) + μ.real (A ∩ B ∩ C)`
+- `map_comp_perm_pi`: `{ι α : Type*} [Fintype ι] [MeasurableSpace α] {ν : Measure α} [SigmaFinite ν] (σ : Equiv.Perm ι) : (Measure.pi fun _ : ι => ν).map (fun x => x ∘ σ) = Measure.pi fun _ : ι => ν`
+- `measure_strictMono_comp_perm`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) (σ : Equiv.Perm (Fin n)) : μ {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
+
 ## `MechLib/Fourier.lean`: Waves over a whole period
 
 - `sum_cos_period_eq_zero`: `{n : ℕ} {m : ℤ} (hn : 0 < n) (hm : ¬(n : ℤ) ∣ m) (b : ℝ) : ∑ k ∈ range n, Real.cos (2 * Real.pi * m / n * k + b) = 0`
@@ -87,6 +103,67 @@ This library adds what Mathlib lacks.
 - `gelu` (definition): `(x : ℝ) : ℝ`
 - `gelu_def`: `(x : ℝ) : gelu x = x * normalCdf x`
 - `abs_gelu_sub_relu_le`: `(x : ℝ) : |gelu x - relu x| ≤ Real.exp (-(1 / 2))`
+
+## `MechLib/GaussianCones.lean`: Normal inputs: symmetries, wedges and cones
+
+- `pi_gaussianReal_map_neg`: `(v : ι → ℝ≥0) : (Measure.pi fun i => gaussianReal 0 (v i)).map (fun x => -x) = Measure.pi fun i => gaussianReal 0 (v i)`
+- `stdGaussianPi_map_orthonormal`: `{κ : Type*} [Fintype κ] [DecidableEq κ] (e : κ → ι → ℝ) (he : ∀ j k, ∑ i, e j i * e k i = if j = k then 1 else 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun x j => ∑ i, e j i * x i) = Measure.pi fun _ : κ => gaussianReal 0 1`
+- `gaussianReal_prod_cone`: `{S : Set (ℝ × ℝ)} (hS : MeasurableSet S) {I : Set ℝ} (hI : MeasurableSet I) (h : ∀ r : ℝ, 0 < r → ∀ θ ∈ Ioo (-π) π, ((r * cos θ, r * sin θ) ∈ S ↔ θ ∈ I)) : ((gaussianReal 0 1).prod (gaussianReal 0 1)) S = volume (I ∩ Ioo (-π) π) / ENNReal.ofReal (2 * π)`
+- `gaussianReal_prod_wedge`: `{α : ℝ} (h0 : 0 ≤ α) (hπ : α ≤ π) : ((gaussianReal 0 1).prod (gaussianReal 0 1)) {p | 0 < p.1 ∧ 0 < cos α * p.1 + sin α * p.2} = ENNReal.ofReal ((π - α) / (2 * π))`
+- `stdGaussianPi_real_wedge`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i} = (π - arccos ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))) / (2 * π)`
+- `stdGaussianPi_real_wedge_arcsin`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i} = 1 / 4 + arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) / (2 * π)`
+- `stdGaussianPi_real_three`: `{u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i} = 1 / 8 + (arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) + arcsin ((∑ i, u i * w i) / (√(∑ i, u i ^ 2) * √(∑ i, w i ^ 2))) + arcsin ((∑ i, v i * w i) / (√(∑ i, v i ^ 2) * √(∑ i, w i ^ 2)))) / (4 * π)`
+
+## `MechLib/GaussianLinear.lean`: Normal inputs through a linear layer
+
+- `hasLaw_sum_mul_gaussianReal`: `(m : ι → ℝ) (v : ι → ℝ≥0) (w : ι → ℝ) (s : Finset ι) : HasLaw (fun x : ι → ℝ => ∑ i ∈ s, w i * x i) (gaussianReal (∑ i ∈ s, w i * m i) (∑ i ∈ s, .mk (w i ^ 2) (sq_nonneg _) * v i)) (Measure.pi fun i => gaussianReal (m i) (v i))`
+- `pi_gaussianReal_map_sum_mul`: `(m : ι → ℝ) (v : ι → ℝ≥0) (w : ι → ℝ) : (Measure.pi fun i => gaussianReal (m i) (v i)).map (fun x => ∑ i, w i * x i) = gaussianReal (∑ i, w i * m i) (∑ i, .mk (w i ^ 2) (sq_nonneg _) * v i)`
+- `stdGaussianPi_map_sum_mul`: `(w : ι → ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun x => ∑ i, w i * x i) = gaussianReal 0 (.mk (∑ i, w i ^ 2) (Finset.sum_nonneg fun i _ => sq_nonneg (w i)))`
+- `gaussianReal_real_Iic`: `(m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) (t : ℝ) : (gaussianReal m v).real (Iic t) = normalCdf ((t - m) / √(v : ℝ))`
+- `pi_gaussianReal_real_sum_mul_le`: `(m : ι → ℝ) (v : ι → ℝ≥0) (w : ι → ℝ) (hvar : ∑ i, w i ^ 2 * (v i : ℝ) ≠ 0) (t : ℝ) : (Measure.pi fun i => gaussianReal (m i) (v i)).real {x | ∑ i, w i * x i ≤ t} = normalCdf ((t - ∑ i, w i * m i) / √(∑ i, w i ^ 2 * (v i : ℝ)))`
+- `sum_sq_ne_zero_of_ne_zero`: `{w : ι → ℝ} (hw : w ≠ 0) : ∑ i, w i ^ 2 ≠ 0`
+- `stdGaussianPi_real_sum_mul_le`: `{w : ι → ℝ} (hw : w ≠ 0) (t : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∑ i, w i * x i ≤ t} = normalCdf (t / √(∑ i, w i ^ 2))`
+- `pi_gaussianReal_sum_mul_eq`: `(m : ι → ℝ) (v : ι → ℝ≥0) (w : ι → ℝ) (hvar : ∑ i, w i ^ 2 * (v i : ℝ) ≠ 0) (t : ℝ) : (Measure.pi fun i => gaussianReal (m i) (v i)) {x | ∑ i, w i * x i = t} = 0`
+- `stdGaussianPi_sum_mul_eq`: `{w : ι → ℝ} (hw : w ≠ 0) (t : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1) {x | ∑ i, w i * x i = t} = 0`
+- `normalCdf_neg`: `(x : ℝ) : normalCdf (-x) = 1 - normalCdf x`
+- `normalCdf_zero`: `: normalCdf 0 = 1 / 2`
+- `stdGaussianPi_real_lt_sum_mul`: `{w : ι → ℝ} (hw : w ≠ 0) (t : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | t < ∑ i, w i * x i} = 1 - normalCdf (t / √(∑ i, w i ^ 2))`
+- `stdGaussianPi_real_sum_mul_pos`: `{w : ι → ℝ} (hw : w ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, w i * x i} = 1 / 2`
+- `stdGaussianPi_real_relu_eq_zero`: `{w : ι → ℝ} (hw : w ≠ 0) (b : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | relu (∑ i, w i * x i + b) = 0} = normalCdf (-b / √(∑ i, w i ^ 2))`
+- `stdGaussianPi_strictMono_comp_perm`: `{n : ℕ} (σ : Equiv.Perm (Fin n)) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
+
+## `MechLib/Homogeneous.lean`: Positively homogeneous maps and cones
+
+- `PosHomogeneous` (definition): `[SMul ℝ E] [SMul ℝ F] (f : E → F) : Prop`
+- `IsPosCone` (definition): `[SMul ℝ E] (S : Set E) : Prop`
+- `posHomogeneous_linearMap`: `(f : E →ₗ[ℝ] F) : PosHomogeneous f`
+- `posHomogeneous_id`: `: PosHomogeneous (id : E → E)`
+- `posHomogeneous_zero`: `: PosHomogeneous (fun _ : E => (0 : F))`
+- `PosHomogeneous.comp`: `{g : F → G} {f : E → F} (hg : PosHomogeneous g) (hf : PosHomogeneous f) : PosHomogeneous (g ∘ f)`
+- `PosHomogeneous.add`: `{f g : E → F} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : PosHomogeneous (fun x => f x + g x)`
+- `PosHomogeneous.sub`: `{f g : E → F} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : PosHomogeneous (fun x => f x - g x)`
+- `PosHomogeneous.const_smul`: `{f : E → F} (hf : PosHomogeneous f) (a : ℝ) : PosHomogeneous (fun x => a • f x)`
+- `PosHomogeneous.sum`: `{ι : Type*} (s : Finset ι) {f : ι → E → F} (hf : ∀ i ∈ s, PosHomogeneous (f i)) : PosHomogeneous (fun x => ∑ i ∈ s, f i x)`
+- `PosHomogeneous.pi`: `{ι : Type*} {f : ι → E → ℝ} (hf : ∀ i, PosHomogeneous (f i)) : PosHomogeneous (fun x i => f i x)`
+- `PosHomogeneous.apply`: `{ι : Type*} {f : E → ι → ℝ} (hf : PosHomogeneous f) (i : ι) : PosHomogeneous (fun x => f x i)`
+- `posHomogeneous_relu`: `: PosHomogeneous relu`
+- `posHomogeneous_pi_relu`: `{ι : Type*} : PosHomogeneous (fun (x : ι → ℝ) i => relu (x i))`
+- `PosHomogeneous.relu`: `{f : E → ℝ} (hf : PosHomogeneous f) : PosHomogeneous (fun x => MechLib.relu (f x))`
+- `PosHomogeneous.max`: `{f g : E → ℝ} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : PosHomogeneous (fun x => max (f x) (g x))`
+- `PosHomogeneous.min`: `{f g : E → ℝ} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : PosHomogeneous (fun x => min (f x) (g x))`
+- `isPosCone_univ`: `: IsPosCone (univ : Set E)`
+- `isPosCone_empty`: `: IsPosCone (∅ : Set E)`
+- `IsPosCone.inter`: `{S T : Set E} (hS : IsPosCone S) (hT : IsPosCone T) : IsPosCone (S ∩ T)`
+- `IsPosCone.union`: `{S T : Set E} (hS : IsPosCone S) (hT : IsPosCone T) : IsPosCone (S ∪ T)`
+- `IsPosCone.iInter`: `{ι : Type*} {S : ι → Set E} (hS : ∀ i, IsPosCone (S i)) : IsPosCone (⋂ i, S i)`
+- `IsPosCone.iUnion`: `{ι : Type*} {S : ι → Set E} (hS : ∀ i, IsPosCone (S i)) : IsPosCone (⋃ i, S i)`
+- `IsPosCone.compl`: `{S : Set E} (hS : IsPosCone S) : IsPosCone Sᶜ`
+- `IsPosCone.preimage`: `{f : E → F} {S : Set F} (hf : PosHomogeneous f) (hS : IsPosCone S) : IsPosCone (f ⁻¹' S)`
+- `isPosCone_setOf_lt`: `{f g : E → ℝ} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : IsPosCone {x | f x < g x}`
+- `isPosCone_setOf_le`: `{f g : E → ℝ} (hf : PosHomogeneous f) (hg : PosHomogeneous g) : IsPosCone {x | f x ≤ g x}`
+- `smul_lt_smul_iff_of_pos`: `{ι : Type*} {c : ℝ} (hc : 0 < c) (y : ι → ℝ) (i j : ι) : (c • y) i < (c • y) j ↔ y i < y j`
+- `order_invariant_smul`: `{ι β : Type*} {d : (ι → ℝ) → β} (hd : ∀ y y' : ι → ℝ, (∀ i j, y i < y j ↔ y' i < y' j) → d y = d y') {c : ℝ} (hc : 0 < c) (y : ι → ℝ) : d (c • y) = d y`
+- `isPosCone_setOf_eq`: `{β : Type*} {f : E → F} {d : F → β} {ℓ : E → β} (hf : PosHomogeneous f) (hd : ∀ c : ℝ, 0 < c → ∀ y, d (c • y) = d y) (hl : ∀ c : ℝ, 0 < c → ∀ x, ℓ (c • x) = ℓ x) : IsPosCone {x | d (f x) = ℓ x}`
 
 ## `MechLib/LowRank.lean`: How well a map of low rank can approximate
 
@@ -116,6 +193,16 @@ This library adds what Mathlib lacks.
 - `exists_mean_le`: `{s : Finset X} {f : X → ℝ} (hs : s.Nonempty) : ∃ x ∈ s, mean s f ≤ f x`
 - `le_add_of_mean`: `{s : Finset X} {f : X → Y → ℝ} {g : Y → Z → ℝ} {a b : ℝ} (ha : ∀ y z, a ≤ mean s (fun x => f x y) + g y z) (hb : ∀ x y, b ≤ f x y - mean s (fun x' => f x' y)) (x : X) (y : Y) (z : Z) : a + b ≤ f x y + g y z`
 - `add_le_add_of_mean`: `{s : Finset X} {f : X → Y → ℝ} {g : Y → Z → ℝ} {a b : ℝ} (ha : ∀ y z, mean s (fun x => f x y) + g y z ≤ a) (hb : ∀ x y, f x y - mean s (fun x' => f x' y) ≤ b) (x : X) (y : Y) (z : Z) : f x y + g y z ≤ a + b`
+
+## `MechLib/Moments.lean`: Means and variances through a layer, and one-sided tails
+
+- `cantelli`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) {t : ℝ} (ht : 0 < t) : μ.real {ω | μ[X] + t ≤ X ω} ≤ Var[X; μ] / (Var[X; μ] + t ^ 2)`
+- `cantelli_lower`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) {t : ℝ} (ht : 0 < t) : μ.real {ω | X ω ≤ μ[X] - t} ≤ Var[X; μ] / (Var[X; μ] + t ^ 2)`
+- `measureReal_nonpos_le_of_integral_pos`: `[IsProbabilityMeasure μ] {M : Ω → ℝ} (hM : MemLp M 2 μ) (h : 0 < μ[M]) : μ.real {ω | M ω ≤ 0} ≤ Var[M; μ] / (Var[M; μ] + μ[M] ^ 2)`
+- `variance_comp_le_of_lipschitzWith`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) {f : ℝ → ℝ} {L : ℝ≥0} (hf : LipschitzWith L f) : Var[fun ω => f (X ω); μ] ≤ (L : ℝ) ^ 2 * Var[X; μ]`
+- `lipschitzWith_relu`: `: LipschitzWith 1 relu`
+- `variance_relu_le`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) : Var[fun ω => relu (X ω); μ] ≤ Var[X; μ]`
+- `relu_integral_le_integral_relu`: `{X : Ω → ℝ} (hX : Integrable X μ) : relu (μ[X]) ≤ ∫ ω, relu (X ω) ∂μ`
 
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 

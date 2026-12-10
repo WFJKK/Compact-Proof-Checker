@@ -15,11 +15,16 @@ import MechLib.Activations
 import MechLib.Fourier
 import MechLib.LowRank
 import MechLib.Gaussian
+import MechLib.Events
+import MechLib.GaussianLinear
+import MechLib.Homogeneous
+import MechLib.GaussianCones
+import MechLib.Moments
 
 /-!
 # MechLib
 
 General theorems that Mathlib lacks and that proofs about small networks use. Every file is about
-numbers, finite sums and matrices: none names a network, a task or a checker. `docs/MECHLIB.md`
-lists the theorems file by file.
+numbers, finite sums, matrices, functions and probability measures: none names a network, a task or
+a checker. `docs/MECHLIB.md` lists the theorems file by file.
 -/
