@@ -51,7 +51,7 @@ theorem stdGaussianPi_real_halfspace_mul_le_inter {ι : Type*} [Fintype ι] {u :
     simp only [mem_singleton_iff] at hi hj
     subst hi
     subst hj
-    simp only [Set.domRestrict, if_true]
+    simp only [Set.domRestrict, ite_true]
     rw [EuclideanSpace.inner_toLp_toLp]
     simp only [dotProduct, star_trivial]
     rw [← hu]
@@ -115,9 +115,9 @@ theorem stdGaussianPi_real_halfspace_mul_le_inter {ι : Type*} [Fintype ι] {u :
       rw [Finset.sum_eq_single 0]
       · simp [he, hb0]
       · intro j _ hj
-        simp [Pi.single_apply, hj]
+        simp [hj]
       · simp
-    show Mm (y + t • (Pi.single 0 1 : Fin (n + 1) → ℝ)) ∈ E
+    change Mm (y + t • (Pi.single 0 1 : Fin (n + 1) → ℝ)) ∈ E
     rw [hshift]
     exact hmono _ hy t ht
   -- split off the first coordinate
@@ -141,7 +141,7 @@ theorem stdGaussianPi_real_halfspace_mul_le_inter {ι : Type*} [Fintype ι] {u :
     funext j
     refine Fin.cases ?_ (fun j => ?_) j
     · simp [hφ, MeasurableEquiv.piFinSuccAbove_symm_apply]
-    · simp [hφ, MeasurableEquiv.piFinSuccAbove_symm_apply, Pi.single_apply]
+    · simp [hφ, MeasurableEquiv.piFinSuccAbove_symm_apply]
   set S := φ.symm ⁻¹' E' with hSdef
   have hS : MeasurableSet S := φ.symm.measurable hE'
   set h : ℝ → ℝ := fun t => (Measure.pi fun _ : Fin n => gaussianReal 0 1).real (Prod.mk t ⁻¹' S)
@@ -218,7 +218,7 @@ theorem stdGaussianPi_real_prod_le_forall {ι κ : Type*} [Fintype ι] (s : Fins
   induction s using Finset.induction_on with
   | empty =>
     simp only [Finset.prod_empty, Finset.notMem_empty, IsEmpty.forall_iff, implies_true,
-      setOf_true, probReal_univ, le_refl]
+      ofPred_true, probReal_univ, le_refl]
   | insert j0 s hj0 ih =>
     rw [Finset.prod_insert hj0]
     have ih' := ih fun j hj k hk =>
@@ -237,7 +237,7 @@ theorem stdGaussianPi_real_prod_le_forall {ι κ : Type*} [Fintype ι] (s : Fins
     have hset : {x : ι → ℝ | ∀ j ∈ insert j0 s, b j ≤ ∑ i, w j i * x i}
         = {x | b j0 ≤ ∑ i, w j0 i * x i} ∩ E := by
       ext x
-      simp [hEdef, Finset.forall_mem_insert]
+      simp [hEdef]
     rw [hset]
     by_cases hw0 : ∑ i, w j0 i ^ 2 = 0
     · have hzero : ∀ i, w j0 i = 0 := by
@@ -323,7 +323,7 @@ theorem stdGaussianPi_real_slab_mul_le_inter {ι : Type*} [Fintype ι] {u : ι �
     simp only [mem_singleton_iff] at hi hj
     subst hi
     subst hj
-    simp only [Set.domRestrict, if_true]
+    simp only [Set.domRestrict, ite_true]
     rw [EuclideanSpace.inner_toLp_toLp]
     simp only [dotProduct, star_trivial]
     rw [← hu]
@@ -428,7 +428,7 @@ theorem stdGaussianPi_real_slab_mul_le_inter {ι : Type*} [Fintype ι] {u : ι �
         {z | |β 0 * t + z| ≤ c} := by
       ext r
       simp only [hSdef, mem_preimage, mem_ofPred_eq]
-    show Pn.real (Prod.mk t ⁻¹' S) = _
+    change Pn.real (Prod.mk t ⁻¹' S) = _
     rw [hset, measureReal_def, measureReal_def, ← Measure.map_apply hm
       (measurableSet_le (by fun_prop) measurable_const), stdGaussianPi_map_sum_mul]
   have hanti : ∀ s s' : ℝ, |s| ≤ |s'| → h s' ≤ h s := by

@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-303 declarations in 28 files.
+314 declarations in 28 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -73,6 +73,9 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `gaussianReal_prod_sq_add_sq_le`: `{s : ℝ} (hs : 0 ≤ s) : ((gaussianReal 0 1).prod (gaussianReal 0 1)) {p : ℝ × ℝ | p.1 ^ 2 + p.2 ^ 2 ≤ s} = ENNReal.ofReal (1 - rexp (-s / 2))`
 - `setIntegral_Ici_exp_neg_mul_sq_gaussianReal`: `{k : ℝ} (hk : 0 ≤ k) : ∫ y in Ici (0 : ℝ), rexp (-(k * y ^ 2)) ∂(gaussianReal 0 1) = (√(1 + 2 * k))⁻¹ / 2`
 - `gaussianReal_real_Ici_zero`: `: (gaussianReal 0 1).real (Ici (0 : ℝ)) = 1 / 2`
+- `stdGaussianPi_eq_withDensity`: `: (Measure.pi fun _ : ι => gaussianReal 0 1) = (volume : Measure (ι → ℝ)).withDensity (fun x => ∏ i, gaussianPDF 0 1 (x i))`
+- `volume_sum_sq_le`: `[Nonempty ι] {s : ℝ} (hs : 0 ≤ s) : volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ s} = ENNReal.ofReal (√s) ^ Fintype.card ι * ENNReal.ofReal (√π ^ Fintype.card ι / Gamma (Fintype.card ι / 2 + 1))`
+- `Gamma_add_half_div_Gamma_add_one`: `(j : ℕ) : Gamma (j + 1 / 2) / Gamma (j + 1) = √π * j.centralBinom / 4 ^ j`
 
 ## `MechLib/Convexity.lean`: Convex functions on ranges and boxes
 
@@ -123,6 +126,13 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `cap_subset_setOf_forall_pos`: `{κ : Type*} (S : Finset κ) {u : ι → ℝ} {w : κ → ι → ℝ} {c : ℝ} (hu : ∑ i, u i ^ 2 = 1) (hc : 0 < c) (hw : ∀ k ∈ S, 0 < ∑ i, w k i * u i ∧ (1 - c ^ 2) * ∑ i, w k i ^ 2 < (∑ i, w k i * u i) ^ 2) : {x : ι → ℝ | x ≠ 0 ∧ c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i} ⊆ {x | ∀ k ∈ S, 0 < ∑ i, w k i * x i}`
 - `stdGaussianPi_fin_three_cap`: `{c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 3 => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ x 0} = ENNReal.ofReal ((1 - c) / 2)`
 - `stdGaussianPi_fin_three_cap_unit`: `{u : Fin 3 → ℝ} (hu : ∑ i, u i ^ 2 = 1) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 3 => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i} = ENNReal.ofReal ((1 - c) / 2)`
+- `lintegral_cap_exp_eq`: `(n : ℕ) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : ∫⁻ y, {y : Fin (n + 2) → ℝ | c * √(∑ i, y i ^ 2) ≤ y 0}.indicator (fun y => ENNReal.ofReal (rexp (-((y 0 ^ 2 - c ^ 2 * ∑ i, y i ^ 2) / (2 * c ^ 2))))) y ∂(Measure.pi fun _ : Fin (n + 2) => gaussianReal 0 1) = ENNReal.ofReal (c * √(1 - c ^ 2) ^ (n + 1) * Gamma ((n + 2 : ℝ) / 2) / (2 * √π * Gamma ((n + 3 : ℝ) / 2)))`
+- `stdGaussianPi_real_cap_add_two`: `(n : ℕ) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin (n + 2 + 2) => gaussianReal 0 1).real {x | c * √(∑ i, x i ^ 2) ≤ x 0} = (Measure.pi fun _ : Fin (n + 2) => gaussianReal 0 1).real {x | c * √(∑ i, x i ^ 2) ≤ x 0} - c * √(1 - c ^ 2) ^ (n + 1) * Gamma ((n + 2 : ℝ) / 2) / (2 * √π * Gamma ((n + 3 : ℝ) / 2))`
+- `stdGaussianPi_fin_two_cap`: `{c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 2 => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ x 0} = ENNReal.ofReal (arccos c / π)`
+- `stdGaussianPi_real_fin_odd_cap`: `(m : ℕ) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin (2 * m + 3) => gaussianReal 0 1).real {x | c * √(∑ i, x i ^ 2) ≤ x 0} = 1 / 2 - c / 2 * ∑ j ∈ Finset.range (m + 1), (j.centralBinom : ℝ) / 4 ^ j * (1 - c ^ 2) ^ j`
+- `stdGaussianPi_real_fin_even_cap`: `(m : ℕ) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin (2 * m + 2) => gaussianReal 0 1).real {x | c * √(∑ i, x i ^ 2) ≤ x 0} = arccos c / π - c / π * ∑ j ∈ Finset.range m, (4 : ℝ) ^ j / ((2 * j + 1) * j.centralBinom) * √(1 - c ^ 2) ^ (2 * j + 1)`
+- `stdGaussianPi_cap_unit_eq`: `(n : ℕ) {u : Fin (n + 1) → ℝ} (hu : ∑ i, u i ^ 2 = 1) (c : ℝ) : (Measure.pi fun _ : Fin (n + 1) => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i} = (Measure.pi fun _ : Fin (n + 1) => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ x 0}`
+- `stdGaussianPi_real_fin_ten_cap`: `{c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 10 => gaussianReal 0 1).real {x | c * √(∑ i, x i ^ 2) ≤ x 0} = arccos c / π - c / π * (√(1 - c ^ 2) + 2 / 3 * (1 - c ^ 2) * √(1 - c ^ 2) + 8 / 15 * (1 - c ^ 2) ^ 2 * √(1 - c ^ 2) + 16 / 35 * (1 - c ^ 2) ^ 3 * √(1 - c ^ 2))`
 
 ## `MechLib/GaussianCones.lean`: Normal inputs: symmetries, wedges and cones
 
@@ -395,6 +405,7 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `le_arcsin_of_poly_le`: `{r x : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 3 / 2) (hx1 : x ≤ 1) (h : r - r ^ 3 / 6 + r ^ 5 / 120 ≤ x) : r ≤ arcsin x`
 - `arcsin_le_of_le_poly`: `{r x : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 3 / 2) (hx1 : -1 ≤ x) (h : x ≤ r - r ^ 3 / 6) : arcsin x ≤ r`
 - `sqrt_two_pi_bounds`: `: (2.5066 : ℝ) < √(2 * π) ∧ √(2 * π) < 2.5067`
+- `le_cos_iff_mem_Icc_arccos`: `{c θ : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) (hθ : θ ∈ Ioo (-π) π) : c ≤ cos θ ↔ θ ∈ Icc (-arccos c) (arccos c)`
 
 ## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
 

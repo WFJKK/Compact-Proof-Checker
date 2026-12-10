@@ -4,6 +4,8 @@ import Mathlib.Analysis.SpecialFunctions.PolarCoord
 import Mathlib.Probability.Moments.Basic
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.MeasureTheory.Integral.Pi
+import Mathlib.MeasureTheory.Integral.Gamma
+import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 
 /-!
 # The size of a normal vector: the chi-square law's tails
@@ -24,6 +26,10 @@ with `n` degrees of freedom: its mean is `n` and it rarely strays far from it.
 * On the half-line: `∫ over y ≥ 0 of exp (-k y²)` against the standard normal law is
   `1 / (2 √(1 + 2k))` (`setIntegral_Ici_exp_neg_mul_sq_gaussianReal`); with `k = 0`,
   `P(Z ≥ 0) = 1/2` (`gaussianReal_real_Ici_zero`).
+* Against volume: independent standard normal coordinates have the density `∏ φ(xᵢ)`
+  (`stdGaussianPi_eq_withDensity`); the ball `∑ xᵢ² ≤ s` has volume `(√s)ⁿ π^(n/2) / Γ(n/2 + 1)`
+  (`volume_sum_sq_le`); and `Γ(j + 1/2) / Γ(j + 1) = √π C(2j, j) / 4^j`
+  (`Gamma_add_half_div_Gamma_add_one`).
 -/
 
 namespace MechLib
@@ -277,5 +283,95 @@ theorem gaussianReal_real_Ici_zero : (gaussianReal 0 1).real (Ici (0 : ℝ)) = 1
   simp only [zero_mul, neg_zero, Real.exp_zero, mul_zero, add_zero, Real.sqrt_one, inv_one] at h
   rw [setIntegral_const, smul_eq_mul, mul_one] at h
   exact h
+
+/-- Independent standard normal coordinates have the product of the normal densities as their
+density with respect to Lebesgue measure. -/
+theorem stdGaussianPi_eq_withDensity :
+    (Measure.pi fun _ : ι => gaussianReal 0 1)
+      = (volume : Measure (ι → ℝ)).withDensity (fun x => ∏ i, gaussianPDF 0 1 (x i)) := by
+  classical
+  refine Measure.pi_eq fun s hs => ?_
+  have hbox : MeasurableSet (Set.univ.pi s) := MeasurableSet.univ_pi hs
+  have hnn : ∀ i x, 0 ≤ (s i).indicator (gaussianPDFReal 0 1) x := fun i x =>
+    indicator_nonneg (fun y _ => gaussianPDFReal_nonneg 0 1 y) x
+  have hind : ∀ x : ι → ℝ, (Set.univ.pi s).indicator (fun x => ∏ i, gaussianPDF 0 1 (x i)) x
+      = ENNReal.ofReal (∏ i, (s i).indicator (gaussianPDFReal 0 1) (x i)) := by
+    intro x
+    rw [ENNReal.ofReal_prod_of_nonneg fun i _ => hnn i (x i)]
+    by_cases hx : x ∈ Set.univ.pi s
+    · rw [indicator_of_mem hx]
+      refine Finset.prod_congr rfl fun i _ => ?_
+      rw [indicator_of_mem (hx i (Set.mem_univ i)), gaussianPDF]
+    · rw [indicator_of_notMem hx]
+      simp only [Set.mem_pi, Set.mem_univ, true_implies, not_forall] at hx
+      obtain ⟨i, hi⟩ := hx
+      exact (Finset.prod_eq_zero (Finset.mem_univ i)
+        (by rw [indicator_of_notMem hi, ENNReal.ofReal_zero])).symm
+  have hf : ∀ i, Integrable ((s i).indicator (gaussianPDFReal 0 1)) := fun i =>
+    (integrable_gaussianPDFReal 0 1).indicator (hs i)
+  have hint : Integrable (fun x : ι → ℝ => ∏ i, (s i).indicator (gaussianPDFReal 0 1) (x i)) := by
+    rw [volume_pi]
+    exact Integrable.fintype_prod (f := fun i => (s i).indicator (gaussianPDFReal 0 1)) hf
+  rw [withDensity_apply _ hbox, ← lintegral_indicator hbox]
+  simp_rw [hind]
+  rw [← ofReal_integral_eq_lintegral_ofReal hint
+      (ae_of_all _ fun x => Finset.prod_nonneg fun i _ => hnn i (x i)),
+    integral_fintype_prod_volume_eq_prod, ENNReal.ofReal_prod_of_nonneg fun i _ =>
+      integral_nonneg (hnn i)]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  rw [gaussianReal_apply_eq_integral 0 one_ne_zero, integral_indicator (hs i)]
+
+
+/-- The volume of the Euclidean ball `∑ xᵢ² ≤ s` in `ι → ℝ`. -/
+theorem volume_sum_sq_le [Nonempty ι] {s : ℝ} (hs : 0 ≤ s) :
+    volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ s}
+      = ENNReal.ofReal (√s) ^ Fintype.card ι
+        * ENNReal.ofReal (√π ^ Fintype.card ι / Gamma (Fintype.card ι / 2 + 1)) := by
+  have h := MeasureTheory.volume_sum_rpow_le ι (p := 2) one_le_two (√s)
+  have hset : {x : ι → ℝ | ∑ i, x i ^ 2 ≤ s}
+      = {x : ι → ℝ | (∑ i, |x i| ^ (2 : ℝ)) ^ (1 / (2 : ℝ)) ≤ √s} := by
+    ext x
+    simp only [Set.mem_ofPred_eq]
+    have h2 : ∑ i, |x i| ^ (2 : ℝ) = ∑ i, x i ^ 2 :=
+      Finset.sum_congr rfl fun i _ => by rw [Real.rpow_two, sq_abs]
+    rw [h2, ← Real.sqrt_eq_rpow]
+    exact (Real.sqrt_le_sqrt_iff hs).symm
+  rw [hset, h]
+  congr 2
+  have hg : Gamma (1 / 2 + 1) = √π / 2 := by
+    rw [Real.Gamma_add_one (by norm_num), Real.Gamma_one_half_eq]
+    ring
+  rw [hg]
+  congr 1
+  ring
+
+
+/-- `Γ(j + 1/2) / Γ(j + 1) = √π · C(2j, j) / 4^j`. -/
+theorem Gamma_add_half_div_Gamma_add_one (j : ℕ) :
+    Gamma (j + 1 / 2) / Gamma (j + 1) = √π * j.centralBinom / 4 ^ j := by
+  induction j with
+  | zero =>
+    simp only [Nat.cast_zero, zero_add, Real.Gamma_one_half_eq, Real.Gamma_one,
+      Nat.centralBinom_zero, pow_zero, Nat.cast_one, div_one, mul_one]
+  | succ j ih =>
+    have h1 : ((j + 1 : ℕ) : ℝ) + 1 / 2 = ((j : ℝ) + 1 / 2) + 1 := by
+      push_cast
+      ring
+    have h2 : ((j + 1 : ℕ) : ℝ) + 1 = ((j : ℝ) + 1) + 1 := by
+      push_cast
+      ring
+    have hG : 0 < Gamma ((j : ℝ) + 1) := Real.Gamma_pos_of_pos (by positivity)
+    have hΓ : Gamma ((j : ℝ) + 1 / 2) = √π * j.centralBinom / 4 ^ j * Gamma ((j : ℝ) + 1) := by
+      rw [← ih]
+      field_simp
+    have hcbR : ((j : ℝ) + 1) * ((j + 1).centralBinom : ℝ) = 2 * (2 * j + 1) * j.centralBinom := by
+      exact_mod_cast Nat.succ_mul_centralBinom_succ j
+    have hcb : ((j + 1).centralBinom : ℝ) = 2 * (2 * j + 1) * j.centralBinom / (j + 1) := by
+      rw [eq_div_iff (by positivity)]
+      linarith
+    rw [h1, h2, Real.Gamma_add_one (by positivity), Real.Gamma_add_one (by positivity), hΓ, hcb]
+    field_simp
+    ring
+
 
 end MechLib

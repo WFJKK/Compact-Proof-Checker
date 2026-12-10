@@ -148,7 +148,7 @@ theorem stdGaussianPi_real_abs_le_mul_norm_le {w : ι → ℝ} (hw : w ≠ 0) {t
     · left
       push Not at h
       have hle : √(∑ i, x i ^ 2) ≤ r := Real.sqrt_le_sqrt h.le
-      show |∑ i, w i * x i - 0| ≤ t * r
+      change |∑ i, w i * x i - 0| ≤ t * r
       rw [sub_zero]
       exact hx'.trans (mul_le_mul_of_nonneg_left hle ht)
   calc _ ≤ _ := measureReal_mono hsub

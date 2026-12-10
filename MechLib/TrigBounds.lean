@@ -19,6 +19,8 @@ rationals.
   For `x < 0` use `Real.arcsin_neg`.
 * `2.5066 < √(2π) < 2.5067` (`sqrt_two_pi_bounds`). Mathlib brackets `π` itself:
   `3.141592 < π < 3.141593` (`Real.pi_gt_d6`, `Real.pi_lt_d6`; more digits up to `Real.pi_gt_d20`).
+* Where the cosine is at least `c`, for `0 < c ≤ 1`: on `(-π, π)`, `c ≤ cos θ` exactly when
+  `-arccos c ≤ θ ≤ arccos c` (`le_cos_iff_mem_Icc_arccos`).
 -/
 
 namespace MechLib
@@ -117,5 +119,22 @@ theorem sqrt_two_pi_bounds : (2.5066 : ℝ) < √(2 * π) ∧ √(2 * π) < 2.50
     nlinarith
   · rw [Real.sqrt_lt' (by norm_num)]
     nlinarith
+
+
+/-- For `0 < c ≤ 1` and an angle `θ` in `(-π, π)`: `c ≤ cos θ` exactly when `|θ| ≤ arccos c`. -/
+theorem le_cos_iff_mem_Icc_arccos {c θ : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) (hθ : θ ∈ Ioo (-π) π) :
+    c ≤ cos θ ↔ θ ∈ Icc (-arccos c) (arccos c) := by
+  have ht0 : 0 ≤ |θ| := abs_nonneg θ
+  have htπ : |θ| ≤ π := abs_le.2 ⟨hθ.1.le, hθ.2.le⟩
+  have hca : cos (arccos c) = c := Real.cos_arccos (by linarith) hc1
+  rw [← Real.cos_abs θ, Set.mem_Icc, ← abs_le]
+  constructor
+  · intro h
+    by_contra hlt
+    have := Real.cos_lt_cos_of_nonneg_of_le_pi (Real.arccos_nonneg c) htπ (not_le.1 hlt)
+    linarith
+  · intro h
+    have := Real.cos_le_cos_of_nonneg_of_le_pi ht0 (Real.arccos_le_pi c) h
+    linarith
 
 end MechLib

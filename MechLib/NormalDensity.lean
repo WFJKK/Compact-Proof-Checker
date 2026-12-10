@@ -641,7 +641,7 @@ theorem gaussianReal_real_abs_add_le_anti (v : ℝ≥0) {c m m' : ℝ} (hc : 0 �
     have hv0 : (0 : ℝ) < v := lt_of_le_of_ne v.2 (by exact_mod_cast Ne.symm hv)
     set σ := √(v : ℝ) with hσ
     have hσ0 : 0 < σ := Real.sqrt_pos.2 hv0
-    haveI := nullSingletonClass_gaussianReal (μ := 0) hv
+    have := nullSingletonClass_gaussianReal (μ := 0) hv
     have hwin : ∀ q : ℝ, (gaussianReal 0 v).real {z | |q + z| ≤ c}
         = normalCdf ((c - q) / σ) - normalCdf ((-c - q) / σ) := by
       intro q
