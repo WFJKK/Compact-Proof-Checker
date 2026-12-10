@@ -253,3 +253,5 @@ theorem stdGaussianPi_strictMono_comp_perm {n : ℕ} (σ : Equiv.Perm (Fin n)) :
     simp only [mem_ofPred_eq, hsum, sub_eq_zero]
   rw [e]
   exact stdGaussianPi_sum_mul_eq hw0 0
+
+end MechLib

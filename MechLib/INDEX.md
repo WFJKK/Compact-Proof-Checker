@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-233 declarations in 21 files.
+266 declarations in 25 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -132,6 +132,12 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `stdGaussianPi_real_relu_eq_zero`: `{w : ι → ℝ} (hw : w ≠ 0) (b : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | relu (∑ i, w i * x i + b) = 0} = normalCdf (-b / √(∑ i, w i ^ 2))`
 - `stdGaussianPi_strictMono_comp_perm`: `{n : ℕ} (σ : Equiv.Perm (Fin n)) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
 
+## `MechLib/GaussianSlabs.lean`: Thin slabs and near ties under normal inputs
+
+- `stdGaussianPi_real_abs_sub_le`: `{w : ι → ℝ} (hw : w ≠ 0) (b : ℝ) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, w i * x i - b| ≤ t} ≤ 2 * t / (√(∑ i, w i ^ 2) * √(2 * π))`
+- `stdGaussianPi_real_exists_slab_le`: `{κ : Type*} (s : Finset κ) {w : κ → ι → ℝ} (hw : ∀ k ∈ s, w k ≠ 0) (b t : κ → ℝ) (ht : ∀ k ∈ s, 0 ≤ t k) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∃ k ∈ s, |∑ i, w k i * x i - b k| ≤ t k} ≤ ∑ k ∈ s, 2 * t k / (√(∑ i, w k i ^ 2) * √(2 * π))`
+- `stdGaussianPi_real_exists_close_le`: `(s : Finset (Fin n × Fin n)) (hs : ∀ p ∈ s, p.1 ≠ p.2) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : Fin n => gaussianReal 0 1).real {x | ∃ p ∈ s, |x p.1 - x p.2| ≤ t} ≤ s.card * (t / √π)`
+
 ## `MechLib/Homogeneous.lean`: Positively homogeneous maps and cones
 
 - `PosHomogeneous` (definition): `[SMul ℝ E] [SMul ℝ F] (f : E → F) : Prop`
@@ -204,6 +210,27 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `variance_relu_le`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) : Var[fun ω => relu (X ω); μ] ≤ Var[X; μ]`
 - `relu_integral_le_integral_relu`: `{X : Ω → ℝ} (hX : Integrable X μ) : relu (μ[X]) ≤ ∫ ω, relu (X ω) ∂μ`
 
+## `MechLib/NormalDensity.lean`: The standard normal density: integrals, ReLU moments and bounds on Φ
+
+- `gaussianPDFReal_le`: `(x : ℝ) : gaussianPDFReal 0 1 x ≤ (√(2 * π))⁻¹`
+- `normalCdf_sub_le`: `{a b : ℝ} (hab : a ≤ b) : normalCdf b - normalCdf a ≤ (b - a) / √(2 * π)`
+- `normalPdf` (definition): `(z : ℝ) : ℝ`
+- `normalPdf_def`: `(z : ℝ) : normalPdf z = (√(2 * π))⁻¹ * rexp (-z ^ 2 / 2)`
+- `normalPdf_eq_gaussianPDFReal`: `(z : ℝ) : normalPdf z = gaussianPDFReal 0 1 z`
+- `normalPdf_nonneg`: `(z : ℝ) : 0 ≤ normalPdf z`
+- `normalPdf_neg`: `(z : ℝ) : normalPdf (-z) = normalPdf z`
+- `normalPdf_zero`: `: normalPdf 0 = (√(2 * π))⁻¹`
+- `integral_Ioi_mul_normalPdf`: `(a : ℝ) : ∫ z in Ioi a, z * normalPdf z = normalPdf a`
+- `integral_Ioi_normalPdf`: `(a : ℝ) : ∫ z in Ioi a, normalPdf z = normalCdf (-a)`
+- `integral_Ioi_sq_mul_normalPdf`: `(a : ℝ) : ∫ z in Ioi a, z ^ 2 * normalPdf z = a * normalPdf a + normalCdf (-a)`
+- `gaussianReal_eq_map_std`: `(m : ℝ) (v : ℝ≥0) : gaussianReal m v = (gaussianReal 0 1).map (fun z => √(v : ℝ) * z + m)`
+- `integral_relu_gaussianReal`: `(m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) : ∫ x, relu x ∂(gaussianReal m v) = √(v : ℝ) * normalPdf (m / √(v : ℝ)) + m * normalCdf (m / √(v : ℝ))`
+- `integral_relu_sq_gaussianReal`: `(m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) : ∫ x, relu x ^ 2 ∂(gaussianReal m v) = (m ^ 2 + v) * normalCdf (m / √(v : ℝ)) + m * √(v : ℝ) * normalPdf (m / √(v : ℝ))`
+- `exp_neg_le_one_sub_add_sq_div_two`: `{u : ℝ} (hu : 0 ≤ u) : rexp (-u) ≤ 1 - u + u ^ 2 / 2`
+- `normalCdf_ge_taylor`: `{t : ℝ} (ht : 0 ≤ t) : 1 / 2 + (t - t ^ 3 / 6) * normalPdf 0 ≤ normalCdf t`
+- `normalCdf_le_taylor`: `{t : ℝ} (ht : 0 ≤ t) : normalCdf t ≤ 1 / 2 + (t - t ^ 3 / 6 + t ^ 5 / 40) * normalPdf 0`
+- `one_sub_normalCdf_le_normalPdf_div`: `{t : ℝ} (ht : 0 < t) : 1 - normalCdf t ≤ normalPdf t / t`
+
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 
 - `sq_sum_mul_le`: `(t : Finset n) (a x : n → ℝ) : (∑ j ∈ t, a j * x j) ^ 2 ≤ (∑ j ∈ t, a j ^ 2) * ∑ j ∈ t, x j ^ 2`
@@ -225,6 +252,16 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `sum_sq_add_le_of_le`: `(s : Finset m) (b e : m → ℝ) {β η N : ℝ} (hβ : 0 ≤ β) (hη : 0 ≤ η) (hN : 0 ≤ N) (hb : ∑ i ∈ s, b i ^ 2 ≤ β ^ 2 * N) (he : ∑ i ∈ s, e i ^ 2 ≤ η ^ 2 * N) : ∑ i ∈ s, (b i + e i) ^ 2 ≤ (β + η) ^ 2 * N`
 - `sum_add_mul`: `(t : Finset n) (b e x : n → ℝ) : ∑ j ∈ t, (b j + e j) * x j = ∑ j ∈ t, b j * x j + ∑ j ∈ t, e j * x j`
 - `sub_le_of_split`: `{s : Finset m} {yb ye : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, ye p ^ 2 ≤ N) : (yb i + ye i) - (yb l + ye l) ≤ (yb i - yb l) + Real.sqrt (2 * N)`
+
+## `MechLib/OrderStatistics.lean`: The top two of exchangeable numbers
+
+- `IsTopTwo` (definition): `(x : Fin n → ℝ) (i j : Fin n) : Prop`
+- `isTopTwo_comp_perm`: `{x : Fin n → ℝ} (τ : Equiv.Perm (Fin n)) {i j : Fin n} : IsTopTwo (x ∘ τ) i j ↔ IsTopTwo x (τ i) (τ j)`
+- `IsTopTwo.unique`: `{x : Fin n → ℝ} {i j k l : Fin n} (h : IsTopTwo x i j) (h' : IsTopTwo x k l) : i = k ∧ j = l`
+- `exists_isTopTwo`: `{x : Fin n → ℝ} (hx : Function.Injective x) (hn : 2 ≤ n) : ∃ i j, IsTopTwo x i j`
+- `measure_isTopTwo`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) {i j : Fin n} (hij : i ≠ j) : μ {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
+- `stdGaussianPi_tie_null`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | x i = x j} = 0`
+- `stdGaussianPi_isTopTwo`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
 
 ## `MechLib/ReLU.lean`: ReLU
 
@@ -304,6 +341,14 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `apply_eq_of_invariant`: `{X β : Type*} {f : X → β} {g : X → X} (h : ∀ x, f (g x) = f x) (x : X) : f (g x) = f x`
 - `card_filter_eq_card_sub`: `{α : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] : (s.filter P).card = s.card - (s.filter fun a => ¬P a).card`
 - `sum_card_le_card_filter`: `{α κ : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] (K : Finset κ) (T : κ → Finset α) (hdisj : (K : Set κ).PairwiseDisjoint T) (hsub : ∀ k ∈ K, T k ⊆ s) (hP : ∀ k ∈ K, ∀ a ∈ T k, P a) : ∑ k ∈ K, (T k).card ≤ (s.filter P).card`
+
+## `MechLib/TrigBounds.lean`: Rational brackets for arcsin, sine, cosine and √(2π)
+
+- `cos_le_one_sub_sq_div_two_add`: `(x : ℝ) : cos x ≤ 1 - x ^ 2 / 2 + x ^ 4 / 24`
+- `sin_le_sub_cube_add`: `(hx : 0 ≤ x) : sin x ≤ x - x ^ 3 / 6 + x ^ 5 / 120`
+- `le_arcsin_of_poly_le`: `{r x : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 3 / 2) (hx1 : x ≤ 1) (h : r - r ^ 3 / 6 + r ^ 5 / 120 ≤ x) : r ≤ arcsin x`
+- `arcsin_le_of_le_poly`: `{r x : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 3 / 2) (hx1 : -1 ≤ x) (h : x ≤ r - r ^ 3 / 6) : arcsin x ≤ r`
+- `sqrt_two_pi_bounds`: `: (2.5066 : ℝ) < √(2 * π) ∧ √(2 * π) < 2.5067`
 
 ## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
 

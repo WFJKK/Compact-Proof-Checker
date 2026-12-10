@@ -20,6 +20,10 @@ import MechLib.GaussianLinear
 import MechLib.Homogeneous
 import MechLib.GaussianCones
 import MechLib.Moments
+import MechLib.NormalDensity
+import MechLib.GaussianSlabs
+import MechLib.OrderStatistics
+import MechLib.TrigBounds
 
 /-!
 # MechLib

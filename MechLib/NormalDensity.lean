@@ -1,0 +1,402 @@
+import MechLib.GaussianLinear
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
+import Mathlib.MeasureTheory.Integral.IntegralEqImproper
+
+/-!
+# The standard normal density: integrals, ReLU moments and bounds on Φ
+
+`normalPdf z = exp (-z²/2) / √(2π)` is the density of the standard normal distribution, and
+`normalCdf` its distribution function `Φ` (`MechLib.Gaussian`).
+
+* Integrals over a tail: `∫_a^∞ z φ(z) dz = φ(a)` (`integral_Ioi_mul_normalPdf`),
+  `∫_a^∞ φ(z) dz = Φ(-a)` (`integral_Ioi_normalPdf`) and
+  `∫_a^∞ z² φ(z) dz = a φ(a) + Φ(-a)` (`integral_Ioi_sq_mul_normalPdf`).
+* A normal law is the standard one moved and stretched: `N(m, v)` is the law of `√v z + m`
+  (`gaussianReal_eq_map_std`).
+* ReLU of a normal number, `X ~ N(m, v)` with `v ≠ 0` and `σ = √v`:
+  `E[ReLU(X)] = σ φ(m/σ) + m Φ(m/σ)` (`integral_relu_gaussianReal`) and
+  `E[ReLU(X)²] = (m² + v) Φ(m/σ) + m σ φ(m/σ)` (`integral_relu_sq_gaussianReal`): the mean and the
+  variance of a unit after ReLU, when its input is normal.
+* `Φ` grows slowly: the density is at most `1/√(2π)` (`gaussianPDFReal_le`), so
+  `Φ(b) - Φ(a) ≤ (b - a)/√(2π)` (`normalCdf_sub_le`).
+* Rational brackets for `Φ` near `0`, for `t ≥ 0`:
+  `1/2 + (t - t³/6) φ(0) ≤ Φ(t) ≤ 1/2 + (t - t³/6 + t⁵/40) φ(0)` (`normalCdf_ge_taylor`,
+  `normalCdf_le_taylor`), with `φ(0) = 1/√(2π)` (`normalPdf_zero`;
+  `MechLib.sqrt_two_pi_bounds` brackets `√(2π)`). For `t < 0`, `Φ(t) = 1 - Φ(-t)`
+  (`normalCdf_neg`).
+* Mills: the upper tail beyond `t > 0` is at most `φ(t)/t` (`one_sub_normalCdf_le_normalPdf_div`).
+* `exp (-u) ≤ 1 - u + u²/2` for `u ≥ 0` (`exp_neg_le_one_sub_add_sq_div_two`).
+-/
+
+namespace MechLib
+
+open MeasureTheory ProbabilityTheory Set Real Filter Topology
+open scoped ENNReal NNReal
+
+/-- The standard normal density is at most `1 / √(2π)`. -/
+theorem gaussianPDFReal_le (x : ℝ) : gaussianPDFReal 0 1 x ≤ (√(2 * π))⁻¹ := by
+  rw [gaussianPDFReal_def]
+  simp only [NNReal.coe_one, mul_one, sub_zero]
+  have h : rexp (-x ^ 2 / 2) ≤ 1 := by
+    rw [Real.exp_le_one_iff]
+    have := sq_nonneg x
+    linarith
+  calc (√(2 * π))⁻¹ * rexp (-x ^ 2 / 2) ≤ (√(2 * π))⁻¹ * 1 :=
+        mul_le_mul_of_nonneg_left h (inv_nonneg.2 (Real.sqrt_nonneg _))
+    _ = (√(2 * π))⁻¹ := mul_one _
+
+/-- `normalCdf` grows by at most `(b - a) / √(2π)` from `a` to `b`. -/
+theorem normalCdf_sub_le {a b : ℝ} (hab : a ≤ b) :
+    normalCdf b - normalCdf a ≤ (b - a) / √(2 * π) := by
+  have hsub : Iic a ⊆ Iic b := Iic_subset_Iic.2 hab
+  have hdiff : Iic b \ Iic a = Ioc a b := by
+    ext x
+    simp only [Set.mem_sdiff, mem_Iic, mem_Ioc, not_le]
+    exact ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+  have h1 : normalCdf b - normalCdf a = (gaussianReal 0 1).real (Ioc a b) := by
+    rw [normalCdf_def, normalCdf_def, ← hdiff, measureReal_sdiff hsub measurableSet_Iic]
+  rw [h1, measureReal_def, gaussianReal_apply_eq_integral 0 one_ne_zero,
+    ENNReal.toReal_ofReal
+      (setIntegral_nonneg measurableSet_Ioc fun x _ => gaussianPDFReal_nonneg _ _ _)]
+  calc ∫ x in Ioc a b, gaussianPDFReal 0 1 x
+      ≤ ∫ _ in Ioc a b, (√(2 * π))⁻¹ := by
+        refine setIntegral_mono_on (integrable_gaussianPDFReal 0 1).integrableOn ?_
+          measurableSet_Ioc fun x _ => gaussianPDFReal_le x
+        exact integrableOn_const (by simp)
+    _ = (b - a) / √(2 * π) := by
+        rw [setIntegral_const, Real.volume_real_Ioc_of_le hab, smul_eq_mul, div_eq_mul_inv]
+
+/-- The standard normal density `φ(z) = exp (-z² / 2) / √(2π)`. -/
+noncomputable def normalPdf (z : ℝ) : ℝ := (√(2 * π))⁻¹ * rexp (-z ^ 2 / 2)
+
+theorem normalPdf_def (z : ℝ) : normalPdf z = (√(2 * π))⁻¹ * rexp (-z ^ 2 / 2) := rfl
+
+theorem normalPdf_eq_gaussianPDFReal (z : ℝ) : normalPdf z = gaussianPDFReal 0 1 z := by
+  simp [normalPdf, gaussianPDFReal_def]
+
+theorem normalPdf_nonneg (z : ℝ) : 0 ≤ normalPdf z := by
+  rw [normalPdf_eq_gaussianPDFReal]
+  exact gaussianPDFReal_nonneg _ _ _
+
+theorem normalPdf_neg (z : ℝ) : normalPdf (-z) = normalPdf z := by
+  simp [normalPdf]
+
+theorem normalPdf_zero : normalPdf 0 = (√(2 * π))⁻¹ := by
+  simp [normalPdf]
+
+private theorem hasDerivAt_neg_normalPdf (z : ℝ) :
+    HasDerivAt (fun z => -normalPdf z) (z * normalPdf z) z := by
+  have h1 : HasDerivAt (fun z : ℝ => -z ^ 2 / 2) (-z) z := by
+    have := ((hasDerivAt_pow 2 z).neg).div_const 2
+    convert this using 1
+    simp
+    ring
+  have h2 := (h1.exp).const_mul (√(2 * π))⁻¹
+  have h3 := h2.neg
+  convert h3 using 1
+  · ext w
+    simp [normalPdf]
+  · simp only [normalPdf]
+    ring
+
+private theorem integrable_mul_normalPdf : Integrable (fun z : ℝ => z * normalPdf z) := by
+  have h := (integrable_mul_exp_neg_mul_sq (b := 1 / 2) (by norm_num)).const_mul (√(2 * π))⁻¹
+  refine h.congr (Eventually.of_forall fun z => ?_)
+  simp only [normalPdf]
+  ring_nf
+
+private theorem integrable_normalPdf : Integrable normalPdf := by
+  have h := (integrable_exp_neg_mul_sq (b := 1 / 2) (by norm_num)).const_mul (√(2 * π))⁻¹
+  refine h.congr (Eventually.of_forall fun z => ?_)
+  simp only [normalPdf]
+  ring_nf
+
+private theorem integrable_sq_mul_normalPdf : Integrable (fun z : ℝ => z ^ 2 * normalPdf z) := by
+  have h0 := integrable_rpow_mul_exp_neg_mul_sq (b := 1 / 2) (by norm_num) (s := 2) (by norm_num)
+  have h := h0.const_mul (√(2 * π))⁻¹
+  refine h.congr (Eventually.of_forall fun z => ?_)
+  simp only [normalPdf, Real.rpow_two]
+  ring_nf
+
+private theorem tendsto_normalPdf_atTop : Tendsto normalPdf atTop (𝓝 0) := by
+  have h1 : Tendsto (fun z : ℝ => z ^ 2 / 2) atTop atTop :=
+    (tendsto_pow_atTop (two_ne_zero : (2 : ℕ) ≠ 0)).atTop_div_const (by norm_num : (0 : ℝ) < 2)
+  have h : Tendsto (fun z : ℝ => -z ^ 2 / 2) atTop atBot := by
+    refine (tendsto_neg_atTop_atBot.comp h1).congr fun z => ?_
+    simp [Function.comp, neg_div]
+  have h2 : Tendsto (fun z : ℝ => (√(2 * π))⁻¹ * rexp (-z ^ 2 / 2)) atTop (𝓝 ((√(2 * π))⁻¹ * 0)) :=
+    (Real.tendsto_exp_atBot.comp h).const_mul (√(2 * π))⁻¹
+  rw [mul_zero] at h2
+  exact h2
+
+/-- `∫_a^∞ z φ(z) dz = φ(a)`. -/
+theorem integral_Ioi_mul_normalPdf (a : ℝ) : ∫ z in Ioi a, z * normalPdf z = normalPdf a := by
+  have hlim : Tendsto (fun z => -normalPdf z) atTop (𝓝 0) := by
+    simpa using tendsto_normalPdf_atTop.neg
+  have h := integral_Ioi_of_hasDerivAt_of_tendsto' (a := a) (fun z _ => hasDerivAt_neg_normalPdf z)
+    integrable_mul_normalPdf.integrableOn hlim
+  rw [h]
+  ring
+
+/-- `∫_a^∞ φ(z) dz = 1 - normalCdf a = normalCdf (-a)`. -/
+theorem integral_Ioi_normalPdf (a : ℝ) : ∫ z in Ioi a, normalPdf z = normalCdf (-a) := by
+  have h1 : (gaussianReal 0 1).real (Ioi a) = ∫ z in Ioi a, normalPdf z := by
+    rw [measureReal_def, gaussianReal_apply_eq_integral 0 one_ne_zero,
+      ENNReal.toReal_ofReal
+        (setIntegral_nonneg measurableSet_Ioi fun x _ => gaussianPDFReal_nonneg _ _ _)]
+    exact setIntegral_congr_fun measurableSet_Ioi fun z _ => (normalPdf_eq_gaussianPDFReal z).symm
+  rw [← h1, normalCdf_neg, normalCdf_def, ← compl_Iic, measureReal_compl measurableSet_Iic,
+    probReal_univ]
+
+/-- `∫_a^∞ z² φ(z) dz = a φ(a) + normalCdf (-a)`. -/
+theorem integral_Ioi_sq_mul_normalPdf (a : ℝ) :
+    ∫ z in Ioi a, z ^ 2 * normalPdf z = a * normalPdf a + normalCdf (-a) := by
+  -- (z² - 1) φ(z) is the derivative of -z φ(z)
+  have hderiv : ∀ z : ℝ,
+      HasDerivAt (fun z => -(z * normalPdf z)) ((z ^ 2 - 1) * normalPdf z) z := by
+    intro z
+    have h1 := hasDerivAt_neg_normalPdf z
+    have h2 := (hasDerivAt_id z).mul h1
+    convert h2 using 1
+    · ext w
+      simp
+    · simp
+      ring
+  have hint : Integrable (fun z : ℝ => (z ^ 2 - 1) * normalPdf z) := by
+    refine (integrable_sq_mul_normalPdf.sub integrable_normalPdf).congr
+      (Eventually.of_forall fun z => ?_)
+    simp only [Pi.sub_apply]
+    ring
+  have hlim : Tendsto (fun z : ℝ => -(z * normalPdf z)) atTop (𝓝 0) := by
+    have h0 : Tendsto (fun x : ℝ => x ^ (1 : ℝ) * rexp (-(1 / 2) * x ^ 2)) atTop (𝓝 0) :=
+      (rpow_mul_exp_neg_mul_sq_isLittleO_exp_neg (by norm_num : (0 : ℝ) < 1 / 2) 1).trans_tendsto
+        (Real.tendsto_exp_atBot.comp
+          (tendsto_id.const_mul_atTop_of_neg (by norm_num : -(1 / 2 : ℝ) < 0)))
+    have h1 := h0.const_mul (-(√(2 * π))⁻¹)
+    rw [mul_zero] at h1
+    refine h1.congr fun z => ?_
+    simp only [Real.rpow_one, normalPdf]
+    ring_nf
+  have h := integral_Ioi_of_hasDerivAt_of_tendsto' (a := a) (fun z _ => hderiv z)
+    hint.integrableOn hlim
+  have hsplit : ∫ z in Ioi a, (z ^ 2 - 1) * normalPdf z
+      = (∫ z in Ioi a, z ^ 2 * normalPdf z) - ∫ z in Ioi a, normalPdf z := by
+    rw [← integral_sub integrable_sq_mul_normalPdf.integrableOn integrable_normalPdf.integrableOn]
+    exact setIntegral_congr_fun measurableSet_Ioi fun z _ => by ring
+  rw [hsplit, integral_Ioi_normalPdf] at h
+  linarith
+
+/-- A normal law is the standard one moved and stretched: `N(m, v)` is the law of `√v z + m` for
+standard normal `z`. -/
+theorem gaussianReal_eq_map_std (m : ℝ) (v : ℝ≥0) :
+    gaussianReal m v = (gaussianReal 0 1).map (fun z => √(v : ℝ) * z + m) := by
+  have h1 : (gaussianReal 0 1).map (fun z => √(v : ℝ) * z) = gaussianReal 0 v := by
+    rw [gaussianReal_map_const_mul]
+    congr 1
+    · simp
+    · ext
+      simp
+  have h2 : (gaussianReal 0 v).map (fun z => z + m) = gaussianReal m v := by
+    rw [gaussianReal_map_add_const]
+    simp
+  conv_lhs => rw [← h2, ← h1]
+  rw [Measure.map_map (measurable_add_const m) (measurable_const_mul _)]
+  rfl
+
+/-- `E[h(X)]` for `X ~ N(m, v)` as an integral against the standard normal density. -/
+private theorem integral_gaussianReal_eq (m : ℝ) (v : ℝ≥0) {h : ℝ → ℝ} (hh : Measurable h) :
+    ∫ x, h x ∂(gaussianReal m v) = ∫ z, normalPdf z * h (√(v : ℝ) * z + m) := by
+  rw [gaussianReal_eq_map_std m v, integral_map ((measurable_const_mul _).add_const m).aemeasurable
+    hh.aestronglyMeasurable, integral_gaussianReal_eq_integral_smul one_ne_zero]
+  exact integral_congr_ae (Eventually.of_forall fun z => by
+    simp [smul_eq_mul, normalPdf_eq_gaussianPDFReal])
+
+private theorem measurable_relu' : Measurable relu :=
+  (continuous_id.max continuous_const).measurable
+
+private theorem relu_affine_eq_indicator {σ m : ℝ} (hσ : 0 < σ) (z : ℝ) :
+    relu (σ * z + m) = (Ioi (-m / σ)).indicator (fun z => σ * z + m) z := by
+  by_cases hz : -m / σ < z
+  · rw [indicator_of_mem (mem_Ioi.2 hz), relu_of_nonneg]
+    have := (div_lt_iff₀ hσ).1 hz
+    linarith
+  · rw [indicator_of_notMem (fun h => hz (mem_Ioi.1 h)), relu_of_nonpos]
+    push Not at hz
+    have := (le_div_iff₀ hσ).1 hz
+    linarith
+
+/-- The mean of ReLU of a normal number: for `X ~ N(m, v)` with `v ≠ 0` and `σ = √v`,
+`E[ReLU(X)] = σ φ(m/σ) + m Φ(m/σ)`. -/
+theorem integral_relu_gaussianReal (m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x, relu x ∂(gaussianReal m v)
+      = √(v : ℝ) * normalPdf (m / √(v : ℝ)) + m * normalCdf (m / √(v : ℝ)) := by
+  set σ := √(v : ℝ) with hσdef
+  have hσ : 0 < σ := Real.sqrt_pos.2 (lt_of_le_of_ne v.2 (by exact_mod_cast hv.symm))
+  rw [integral_gaussianReal_eq m v (h := relu) measurable_relu']
+  have e : (fun z => normalPdf z * relu (σ * z + m))
+      = (Ioi (-m / σ)).indicator (fun z => σ * (z * normalPdf z) + m * normalPdf z) := by
+    funext z
+    rw [relu_affine_eq_indicator hσ z]
+    by_cases hz : z ∈ Ioi (-m / σ)
+    · rw [indicator_of_mem hz, indicator_of_mem hz]
+      ring
+    · rw [indicator_of_notMem hz, indicator_of_notMem hz, mul_zero]
+  rw [e, integral_indicator measurableSet_Ioi,
+    integral_add (integrable_mul_normalPdf.const_mul σ).integrableOn
+      (integrable_normalPdf.const_mul m).integrableOn,
+    integral_const_mul, integral_const_mul, integral_Ioi_mul_normalPdf, integral_Ioi_normalPdf]
+  rw [show -m / σ = -(m / σ) by ring, normalPdf_neg, neg_neg]
+
+/-- The second moment of ReLU of a normal number: for `X ~ N(m, v)` with `v ≠ 0` and `σ = √v`,
+`E[ReLU(X)²] = (m² + v) Φ(m/σ) + m σ φ(m/σ)`. -/
+theorem integral_relu_sq_gaussianReal (m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x, relu x ^ 2 ∂(gaussianReal m v)
+      = (m ^ 2 + v) * normalCdf (m / √(v : ℝ)) + m * √(v : ℝ) * normalPdf (m / √(v : ℝ)) := by
+  set σ := √(v : ℝ) with hσdef
+  have hσ : 0 < σ := Real.sqrt_pos.2 (lt_of_le_of_ne v.2 (by exact_mod_cast hv.symm))
+  have hσ2 : σ ^ 2 = v := Real.sq_sqrt v.2
+  rw [integral_gaussianReal_eq m v (h := fun x => relu x ^ 2) (measurable_relu'.pow_const 2)]
+  have e : (fun z => normalPdf z * relu (σ * z + m) ^ 2)
+      = (Ioi (-m / σ)).indicator
+          (fun z => σ ^ 2 * (z ^ 2 * normalPdf z) +
+            (2 * σ * m * (z * normalPdf z) + m ^ 2 * normalPdf z)) := by
+    funext z
+    rw [relu_affine_eq_indicator hσ z]
+    by_cases hz : z ∈ Ioi (-m / σ)
+    · rw [indicator_of_mem hz, indicator_of_mem hz]
+      ring
+    · rw [indicator_of_notMem hz, indicator_of_notMem hz]
+      ring
+  rw [e, integral_indicator measurableSet_Ioi,
+    integral_add (f := fun z => σ ^ 2 * (z ^ 2 * normalPdf z))
+      (g := fun z => 2 * σ * m * (z * normalPdf z) + m ^ 2 * normalPdf z)
+      (integrable_sq_mul_normalPdf.const_mul (σ ^ 2)).integrableOn
+      (by exact ((integrable_mul_normalPdf.const_mul (2 * σ * m)).add
+        (integrable_normalPdf.const_mul (m ^ 2))).integrableOn),
+    integral_add (integrable_mul_normalPdf.const_mul (2 * σ * m)).integrableOn
+      (integrable_normalPdf.const_mul (m ^ 2)).integrableOn,
+    integral_const_mul, integral_const_mul, integral_const_mul, integral_Ioi_sq_mul_normalPdf,
+    integral_Ioi_mul_normalPdf, integral_Ioi_normalPdf]
+  rw [show -m / σ = -(m / σ) by ring, normalPdf_neg, neg_neg, hσ2.symm]
+  field_simp
+  ring
+
+/-- `exp (-u) ≤ 1 - u + u²/2` for `u ≥ 0`. -/
+theorem exp_neg_le_one_sub_add_sq_div_two {u : ℝ} (hu : 0 ≤ u) : rexp (-u) ≤ 1 - u + u ^ 2 / 2 := by
+  set k : ℝ → ℝ := fun u => 1 - u + u ^ 2 / 2 - rexp (-u) with hk
+  have hderiv : ∀ x, HasDerivAt k (-1 + x + rexp (-x)) x := by
+    intro x
+    have hA : HasDerivAt (fun u : ℝ => 1 - u) (-1) x := by
+      simpa using (hasDerivAt_id x).const_sub 1
+    have hB : HasDerivAt (fun u : ℝ => u ^ 2 / 2) x x := by
+      have := (hasDerivAt_pow 2 x).div_const 2
+      convert this using 1
+      push_cast
+      ring
+    have hC : HasDerivAt (fun u : ℝ => rexp (-u)) (-rexp (-x)) x := by
+      have := (hasDerivAt_neg x).exp
+      convert this using 1
+      ring
+    have := (hA.add hB).sub hC
+    convert this using 1
+    ring
+  have hmono : MonotoneOn k (Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
+      (fun x _ => (hderiv x).continuousAt.continuousWithinAt)
+      (fun x _ => (hderiv x).differentiableAt.differentiableWithinAt) fun x _ => ?_
+    rw [(hderiv x).deriv]
+    have := Real.add_one_le_exp (-x)
+    linarith
+  have h0 : k 0 = 0 := by simp [hk]
+  have := hmono (Set.mem_Ici.2 le_rfl) (mem_Ici.2 hu) hu
+  rw [h0] at this
+  simp only [hk] at this
+  linarith
+
+/-- `normalCdf t - 1/2` is the integral of the density from `0` to `t`, for `t ≥ 0`. -/
+private theorem normalCdf_sub_half {t : ℝ} (ht : 0 ≤ t) :
+    normalCdf t - 1 / 2 = ∫ s in (0 : ℝ)..t, normalPdf s := by
+  rw [intervalIntegral.integral_of_le ht, ← normalCdf_zero]
+  have hsub : Iic (0 : ℝ) ⊆ Iic t := Iic_subset_Iic.2 ht
+  have hdiff : Iic t \ Iic (0 : ℝ) = Ioc 0 t := by
+    ext x
+    simp only [Set.mem_sdiff, mem_Iic, mem_Ioc, not_le]
+    exact ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+  rw [normalCdf_def, normalCdf_def, ← measureReal_sdiff hsub measurableSet_Iic, hdiff,
+    measureReal_def, gaussianReal_apply_eq_integral 0 one_ne_zero,
+    ENNReal.toReal_ofReal
+      (setIntegral_nonneg measurableSet_Ioc fun x _ => gaussianPDFReal_nonneg _ _ _)]
+  exact setIntegral_congr_fun measurableSet_Ioc fun z _ => (normalPdf_eq_gaussianPDFReal z).symm
+
+/-- Lower bound of `Φ` near `0`: for `t ≥ 0`, `1/2 + (t - t³/6) φ(0) ≤ normalCdf t`, where
+`φ(0) = 1/√(2π)`. -/
+theorem normalCdf_ge_taylor {t : ℝ} (ht : 0 ≤ t) :
+    1 / 2 + (t - t ^ 3 / 6) * normalPdf 0 ≤ normalCdf t := by
+  have h := normalCdf_sub_half ht
+  have hle : ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2) * normalPdf 0 ≤ ∫ s in (0 : ℝ)..t, normalPdf s := by
+    refine intervalIntegral.integral_mono_on ht
+      ((by fun_prop : Continuous fun s : ℝ => (1 - s ^ 2 / 2) * normalPdf 0).intervalIntegrable _ _)
+      (integrable_normalPdf.intervalIntegrable) fun s _ => ?_
+    rw [normalPdf_zero, normalPdf_def]
+    have := Real.add_one_le_exp (-s ^ 2 / 2)
+    have hc : 0 ≤ (√(2 * π))⁻¹ := inv_nonneg.2 (Real.sqrt_nonneg _)
+    nlinarith
+  have hint : ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2) = t - t ^ 3 / 6 := by
+    rw [intervalIntegral.integral_sub (f := fun _ => (1 : ℝ)) (g := fun s => s ^ 2 / 2)
+      (continuous_const.intervalIntegrable _ _)
+      (((continuous_pow 2).div_const 2).intervalIntegrable _ _),
+      integral_one, intervalIntegral.integral_div, integral_pow]
+    ring
+  have hval : ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2) * normalPdf 0 = (t - t ^ 3 / 6) * normalPdf 0 := by
+    rw [intervalIntegral.integral_mul_const, hint]
+  linarith
+
+/-- Upper bound of `Φ` near `0`: for `t ≥ 0`, `normalCdf t ≤ 1/2 + (t - t³/6 + t⁵/40) φ(0)`. -/
+theorem normalCdf_le_taylor {t : ℝ} (ht : 0 ≤ t) :
+    normalCdf t ≤ 1 / 2 + (t - t ^ 3 / 6 + t ^ 5 / 40) * normalPdf 0 := by
+  have h := normalCdf_sub_half ht
+  have hcont : Continuous fun s : ℝ => (1 - s ^ 2 / 2 + s ^ 4 / 8) * normalPdf 0 := by fun_prop
+  have hle : ∫ s in (0 : ℝ)..t, normalPdf s
+      ≤ ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2 + s ^ 4 / 8) * normalPdf 0 := by
+    refine intervalIntegral.integral_mono_on ht (integrable_normalPdf.intervalIntegrable)
+      (hcont.intervalIntegrable _ _) fun s _ => ?_
+    rw [normalPdf_zero, normalPdf_def]
+    have := exp_neg_le_one_sub_add_sq_div_two (u := s ^ 2 / 2) (by positivity)
+    have hc : 0 ≤ (√(2 * π))⁻¹ := inv_nonneg.2 (Real.sqrt_nonneg _)
+    have e : -s ^ 2 / 2 = -(s ^ 2 / 2) := by ring
+    rw [e]
+    have e2 : 1 - s ^ 2 / 2 + (s ^ 2 / 2) ^ 2 / 2 = 1 - s ^ 2 / 2 + s ^ 4 / 8 := by ring
+    rw [e2] at this
+    nlinarith
+  have hint : ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2 + s ^ 4 / 8) = t - t ^ 3 / 6 + t ^ 5 / 40 := by
+    rw [intervalIntegral.integral_add (f := fun s => 1 - s ^ 2 / 2) (g := fun s => s ^ 4 / 8)
+      ((continuous_const.sub ((continuous_pow 2).div_const 2)).intervalIntegrable _ _)
+      (((continuous_pow 4).div_const 8).intervalIntegrable _ _),
+      intervalIntegral.integral_sub (f := fun _ => (1 : ℝ)) (g := fun s => s ^ 2 / 2)
+        (continuous_const.intervalIntegrable _ _)
+        (((continuous_pow 2).div_const 2).intervalIntegrable _ _),
+      integral_one, intervalIntegral.integral_div, intervalIntegral.integral_div, integral_pow,
+      integral_pow]
+    ring
+  have hval : ∫ s in (0 : ℝ)..t, (1 - s ^ 2 / 2 + s ^ 4 / 8) * normalPdf 0
+      = (t - t ^ 3 / 6 + t ^ 5 / 40) * normalPdf 0 := by
+    rw [intervalIntegral.integral_mul_const, hint]
+  linarith
+
+/-- The upper tail beyond `t > 0` is at most the density over `t` (Mills):
+`1 - normalCdf t ≤ φ(t) / t`. -/
+theorem one_sub_normalCdf_le_normalPdf_div {t : ℝ} (ht : 0 < t) :
+    1 - normalCdf t ≤ normalPdf t / t := by
+  have h1 : 1 - normalCdf t = ∫ s in Ioi t, normalPdf s := by
+    rw [integral_Ioi_normalPdf, normalCdf_neg]
+  have hle : ∫ s in Ioi t, normalPdf s ≤ ∫ s in Ioi t, s * normalPdf s / t := by
+    refine setIntegral_mono_on integrable_normalPdf.integrableOn
+      ((integrable_mul_normalPdf.div_const t).integrableOn) measurableSet_Ioi fun s hs => ?_
+    rw [le_div_iff₀ ht]
+    have hs' : t < s := hs
+    exact mul_le_mul_of_nonneg_right hs'.le (normalPdf_nonneg s) |>.trans_eq' (by ring)
+  rw [h1]
+  refine hle.trans (le_of_eq ?_)
+  rw [integral_div, integral_Ioi_mul_normalPdf]
+
+end MechLib
