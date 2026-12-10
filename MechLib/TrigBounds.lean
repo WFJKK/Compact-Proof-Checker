@@ -7,9 +7,8 @@ import Mathlib.Analysis.Real.Pi.Bounds
 /-!
 # Rational brackets for arcsin, sine, cosine and √(2π)
 
-The exact probabilities of wedges and cones of normal inputs are arcsines over `π`
-(`MechLib.GaussianCones`). A checker computes with rationals, so it needs rational brackets
-for them.
+A checker computes with rational numbers. These bound arcsines, sines, cosines and `√(2π)` by
+rationals.
 
 * `cos x ≤ 1 - x²/2 + x⁴/24` for every `x` (`cos_le_one_sub_sq_div_two_add`) and
   `sin x ≤ x - x³/6 + x⁵/120` for `x ≥ 0` (`sin_le_sub_cube_add`); Mathlib has the other sides,
