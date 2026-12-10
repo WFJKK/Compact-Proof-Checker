@@ -27,6 +27,10 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 * The upper tail beyond `t > 0` lies between `t φ(t)/(1 + t²)` (Gordon,
   `mul_normalPdf_div_le_one_sub_normalCdf`) and `φ(t)/t` (Mills,
   `one_sub_normalCdf_le_normalPdf_div`).
+* On any interval `[a, b] ⊆ [0, ∞)` the density lies between `φ(b)` and `φ(a)`, so
+  `(b - a) φ(b) ≤ Φ(b) - Φ(a) ≤ (b - a) φ(a)` (`mul_normalPdf_le_normalCdf_sub`,
+  `normalCdf_sub_le_mul_normalPdf`; the `_of_nonpos` forms for `[a, b] ⊆ (-∞, 0]`). Splitting an
+  interval into pieces brackets `Φ` anywhere by rationals, given rational brackets for `exp`.
 * `exp (-u) ≤ 1 - u + u²/2` for `u ≥ 0` (`exp_neg_le_one_sub_add_sq_div_two`).
 * About `φ` itself: continuous, integrable, also times `z` and `z²`, its derivative, and its limit
   `0` at infinity (`continuous_normalPdf`, `integrable_normalPdf`, `hasDerivAt_neg_normalPdf`,
@@ -463,5 +467,61 @@ theorem mul_normalPdf_div_le_one_sub_normalCdf {t : ℝ} (ht : 0 < t) :
   calc t * normalPdf t = t ^ 2 * (normalPdf t / t) := by field_simp
     _ ≤ t ^ 2 * ((1 + 1 / t ^ 2) * (1 - normalCdf t)) := by gcongr
     _ = (1 - normalCdf t) * (1 + t ^ 2) := by field_simp; ring
+
+/-- `normalCdf b - normalCdf a` is the integral of the density over `(a, b]`. -/
+theorem normalCdf_sub_eq_integral {a b : ℝ} (hab : a ≤ b) :
+    normalCdf b - normalCdf a = ∫ s in Ioc a b, normalPdf s := by
+  have hsub : Iic a ⊆ Iic b := Iic_subset_Iic.2 hab
+  have hdiff : Iic b \ Iic a = Ioc a b := by
+    ext x
+    simp only [Set.mem_sdiff, mem_Iic, mem_Ioc, not_le]
+    exact ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+  rw [normalCdf_def, normalCdf_def, ← measureReal_sdiff hsub measurableSet_Iic, hdiff,
+    measureReal_def, gaussianReal_apply_eq_integral 0 one_ne_zero,
+    ENNReal.toReal_ofReal
+      (setIntegral_nonneg measurableSet_Ioc fun x _ => gaussianPDFReal_nonneg _ _ _)]
+  exact setIntegral_congr_fun measurableSet_Ioc fun z _ => (normalPdf_eq_gaussianPDFReal z).symm
+
+/-- The density decreases on `[0, ∞)`: `φ(t) ≤ φ(s)` for `0 ≤ s ≤ t`. -/
+theorem normalPdf_le_normalPdf {s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) :
+    normalPdf t ≤ normalPdf s := by
+  rw [normalPdf_def, normalPdf_def]
+  have : rexp (-t ^ 2 / 2) ≤ rexp (-s ^ 2 / 2) := by
+    rw [Real.exp_le_exp]
+    nlinarith
+  exact mul_le_mul_of_nonneg_left this (inv_nonneg.2 (Real.sqrt_nonneg _))
+
+private theorem setIntegral_Ioc_const {a b : ℝ} (hab : a ≤ b) (c : ℝ) :
+    ∫ _ in Ioc a b, c = (b - a) * c := by
+  rw [setIntegral_const, smul_eq_mul, measureReal_def, Real.volume_Ioc,
+    ENNReal.toReal_ofReal (sub_nonneg.2 hab)]
+
+/-- On `[a, b]` with `0 ≤ a`: `Φ(b) - Φ(a) ≤ (b - a) φ(a)`. -/
+theorem normalCdf_sub_le_mul_normalPdf {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+    normalCdf b - normalCdf a ≤ (b - a) * normalPdf a := by
+  rw [normalCdf_sub_eq_integral hab, ← setIntegral_Ioc_const hab]
+  refine setIntegral_mono_on integrable_normalPdf.integrableOn (integrableOn_const (by simp))
+    measurableSet_Ioc fun s hs => normalPdf_le_normalPdf ha hs.1.le
+
+/-- On `[a, b]` with `0 ≤ a`: `(b - a) φ(b) ≤ Φ(b) - Φ(a)`. -/
+theorem mul_normalPdf_le_normalCdf_sub {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+    (b - a) * normalPdf b ≤ normalCdf b - normalCdf a := by
+  rw [normalCdf_sub_eq_integral hab, ← setIntegral_Ioc_const hab]
+  refine setIntegral_mono_on (integrableOn_const (by simp)) integrable_normalPdf.integrableOn
+    measurableSet_Ioc fun s hs => normalPdf_le_normalPdf (ha.trans hs.1.le) hs.2
+
+/-- On `[a, b]` with `b ≤ 0`: `Φ(b) - Φ(a) ≤ (b - a) φ(b)`. -/
+theorem normalCdf_sub_le_mul_normalPdf_of_nonpos {a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) :
+    normalCdf b - normalCdf a ≤ (b - a) * normalPdf b := by
+  have h := normalCdf_sub_le_mul_normalPdf (a := -b) (b := -a) (by linarith) (by linarith)
+  rw [normalCdf_neg, normalCdf_neg, normalPdf_neg] at h
+  linarith
+
+/-- On `[a, b]` with `b ≤ 0`: `(b - a) φ(a) ≤ Φ(b) - Φ(a)`. -/
+theorem mul_normalPdf_le_normalCdf_sub_of_nonpos {a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) :
+    (b - a) * normalPdf a ≤ normalCdf b - normalCdf a := by
+  have h := mul_normalPdf_le_normalCdf_sub (a := -b) (b := -a) (by linarith) (by linarith)
+  rw [normalCdf_neg, normalCdf_neg, normalPdf_neg] at h
+  linarith
 
 end MechLib

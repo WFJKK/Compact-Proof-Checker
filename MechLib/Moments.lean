@@ -1,5 +1,6 @@
 import MechLib.ReLU
 import Mathlib.Probability.Moments.Variance
+import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # Means and variances through a layer, and one-sided tails
@@ -15,6 +16,11 @@ For any probability measure.
   (`variance_comp_le_of_lipschitzWith`); for ReLU, `Var relu(X) ≤ Var X` (`variance_relu_le`).
 * Jensen for ReLU: `relu (E X) ≤ E relu(X)` (`relu_integral_le_integral_relu`). For any convex
   function, Mathlib's `ConvexOn.map_integral_le`.
+* Chebyshev's integral inequality: bounded measurable `f`, `g` ordered alike,
+  `(f x - f y) (g x - g y) ≥ 0` (both increasing, or both decreasing), have `E f · E g ≤ E[f g]`
+  (`integral_mul_integral_le_integral_mul`).
+* A set's probability under a product measure is the integral of the probabilities of its sections
+  (`measureReal_prod_eq_integral`).
 
 Mathlib has Markov's and Chebyshev's inequalities (`mul_meas_ge_le_integral_of_nonneg`,
 `ProbabilityTheory.meas_ge_le_variance_div_sq`), the variance of a sum of independent variables
@@ -142,5 +148,61 @@ theorem relu_integral_le_integral_relu {X : Ω → ℝ} (hX : Integrable X μ) :
     exact relu_le_of_le (le_abs_self _) (abs_nonneg _)
   exact max_le (integral_mono hX hr fun ω => le_relu _)
     (integral_nonneg fun ω => relu_nonneg _)
+
+/-- Chebyshev's integral inequality: two bounded measurable functions ordered alike,
+`(f x - f y) (g x - g y) ≥ 0` for all `x, y` (both increasing, both decreasing, or both
+decreasing in `|x|`), satisfy `E[f] E[g] ≤ E[f g]` under any probability measure. -/
+theorem integral_mul_integral_le_integral_mul {α : Type*} [MeasurableSpace α] {ν : Measure α}
+    [IsProbabilityMeasure ν] {f g : α → ℝ} (hf : Measurable f) (hg : Measurable g) {C D : ℝ}
+    (hfC : ∀ x, |f x| ≤ C) (hgD : ∀ x, |g x| ≤ D)
+    (hfg : ∀ x y, 0 ≤ (f x - f y) * (g x - g y)) :
+    (∫ x, f x ∂ν) * (∫ x, g x ∂ν) ≤ ∫ x, f x * g x ∂ν := by
+  obtain ⟨a0⟩ := nonempty_of_isProbabilityMeasure ν
+  have hC : 0 ≤ C := (abs_nonneg _).trans (hfC a0)
+  have hD : 0 ≤ D := (abs_nonneg _).trans (hgD a0)
+  have bnd : ∀ a b : α, |f a * g b| ≤ C * D := fun a b => by
+    rw [abs_mul]
+    exact mul_le_mul (hfC a) (hgD b) (abs_nonneg _) hC
+  set μ2 := ν.prod ν with hμ2
+  have hint : ∀ h : α × α → ℝ, Measurable h → (∀ z, |h z| ≤ C * D) → Integrable h μ2 :=
+    fun h hm hb => Integrable.of_bound hm.aestronglyMeasurable (C * D)
+      (ae_of_all _ fun z => by rw [Real.norm_eq_abs]; exact hb z)
+  have i11 : Integrable (fun z : α × α => f z.1 * g z.1) μ2 :=
+    hint _ ((hf.comp measurable_fst).mul (hg.comp measurable_fst)) fun z => bnd _ _
+  have i22 : Integrable (fun z : α × α => f z.2 * g z.2) μ2 :=
+    hint _ ((hf.comp measurable_snd).mul (hg.comp measurable_snd)) fun z => bnd _ _
+  have i12 : Integrable (fun z : α × α => f z.1 * g z.2) μ2 :=
+    hint _ ((hf.comp measurable_fst).mul (hg.comp measurable_snd)) fun z => bnd _ _
+  have i21 : Integrable (fun z : α × α => f z.2 * g z.1) μ2 :=
+    hint _ ((hf.comp measurable_snd).mul (hg.comp measurable_fst)) fun z => bnd _ _
+  have h0 : 0 ≤ ∫ z, (f z.1 - f z.2) * (g z.1 - g z.2) ∂μ2 :=
+    integral_nonneg fun z => hfg z.1 z.2
+  have e : ∀ z : α × α, (f z.1 - f z.2) * (g z.1 - g z.2)
+      = (f z.1 * g z.1 + f z.2 * g z.2) - (f z.1 * g z.2 + f z.2 * g z.1) := fun z => by ring
+  simp_rw [e] at h0
+  rw [integral_sub (f := fun z : α × α => f z.1 * g z.1 + f z.2 * g z.2)
+      (g := fun z : α × α => f z.1 * g z.2 + f z.2 * g z.1) (i11.add i22) (i12.add i21),
+    integral_add (f := fun z : α × α => f z.1 * g z.1) (g := fun z : α × α => f z.2 * g z.2)
+      i11 i22,
+    integral_add (f := fun z : α × α => f z.1 * g z.2) (g := fun z : α × α => f z.2 * g z.1)
+      i12 i21,
+    integral_fun_fst (fun x => f x * g x), integral_fun_snd (fun x => f x * g x),
+    integral_prod_mul f g] at h0
+  have h21 : ∫ z, f z.2 * g z.1 ∂μ2 = (∫ x, g x ∂ν) * ∫ x, f x ∂ν := by
+    rw [← integral_prod_mul g f]
+    exact integral_congr_ae (ae_of_all _ fun z => mul_comm _ _)
+  rw [h21] at h0
+  simp only [probReal_univ, one_smul] at h0
+  nlinarith [h0]
+
+
+/-- The probability of a set under a product measure, as the integral of its sections. -/
+theorem measureReal_prod_eq_integral {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
+    {μ : Measure α} {ν : Measure β} [IsFiniteMeasure ν] {s : Set (α × β)} (hs : MeasurableSet s) :
+    (μ.prod ν).real s = ∫ x, ν.real (Prod.mk x ⁻¹' s) ∂μ := by
+  rw [measureReal_def, Measure.prod_apply hs,
+    ← integral_toReal (measurable_measure_prodMk_left hs).aemeasurable
+      (ae_of_all _ fun x => measure_lt_top ν _)]
+  rfl
 
 end MechLib

@@ -26,6 +26,7 @@ import MechLib.OrderStatistics
 import MechLib.TrigBounds
 import MechLib.ChiSquare
 import MechLib.GaussianCaps
+import MechLib.GaussianOrthants
 
 /-!
 # MechLib

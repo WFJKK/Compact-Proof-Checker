@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-284 declarations in 27 files.
+299 declarations in 28 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -70,6 +70,9 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `integral_exp_mul_sum_sq_stdGaussianPi`: `{l : ℝ} (hl : l < 1 / 2) : ∫ x : ι → ℝ, rexp (l * ∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = ((√(1 - 2 * l))⁻¹) ^ Fintype.card ι`
 - `stdGaussianPi_real_sum_sq_ge_le`: `{s : ℝ} (hs : 1 ≤ s) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | (Fintype.card ι : ℝ) * s ≤ ∑ i, x i ^ 2} ≤ (√(s * rexp (1 - s))) ^ Fintype.card ι`
 - `stdGaussianPi_real_sum_sq_le_le`: `{s : ℝ} (hs0 : 0 < s) (hs : s ≤ 1) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∑ i, x i ^ 2 ≤ (Fintype.card ι : ℝ) * s} ≤ (√(s * rexp (1 - s))) ^ Fintype.card ι`
+- `gaussianReal_prod_sq_add_sq_le`: `{s : ℝ} (hs : 0 ≤ s) : ((gaussianReal 0 1).prod (gaussianReal 0 1)) {p : ℝ × ℝ | p.1 ^ 2 + p.2 ^ 2 ≤ s} = ENNReal.ofReal (1 - rexp (-s / 2))`
+- `setIntegral_Ici_exp_neg_mul_sq_gaussianReal`: `{k : ℝ} (hk : 0 ≤ k) : ∫ y in Ici (0 : ℝ), rexp (-(k * y ^ 2)) ∂(gaussianReal 0 1) = (√(1 + 2 * k))⁻¹ / 2`
+- `gaussianReal_real_Ici_zero`: `: (gaussianReal 0 1).real (Ici (0 : ℝ)) = 1 / 2`
 
 ## `MechLib/Convexity.lean`: Convex functions on ranges and boxes
 
@@ -118,6 +121,8 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `sq_sum_mul_le_of_unit`: `{u w : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) : (∑ i, w i * u i) ^ 2 ≤ ∑ i, w i ^ 2`
 - `sum_mul_pos_of_mem_cap`: `{u w x : ι → ℝ} {c : ℝ} (hu : ∑ i, u i ^ 2 = 1) (hc : 0 < c) (hwu : 0 < ∑ i, w i * u i) (hcap : (1 - c ^ 2) * ∑ i, w i ^ 2 < (∑ i, w i * u i) ^ 2) (hx : x ≠ 0) (hxc : c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i) : 0 < ∑ i, w i * x i`
 - `cap_subset_setOf_forall_pos`: `{κ : Type*} (S : Finset κ) {u : ι → ℝ} {w : κ → ι → ℝ} {c : ℝ} (hu : ∑ i, u i ^ 2 = 1) (hc : 0 < c) (hw : ∀ k ∈ S, 0 < ∑ i, w k i * u i ∧ (1 - c ^ 2) * ∑ i, w k i ^ 2 < (∑ i, w k i * u i) ^ 2) : {x : ι → ℝ | x ≠ 0 ∧ c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i} ⊆ {x | ∀ k ∈ S, 0 < ∑ i, w k i * x i}`
+- `stdGaussianPi_fin_three_cap`: `{c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 3 => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ x 0} = ENNReal.ofReal ((1 - c) / 2)`
+- `stdGaussianPi_fin_three_cap_unit`: `{u : Fin 3 → ℝ} (hu : ∑ i, u i ^ 2 = 1) {c : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) : (Measure.pi fun _ : Fin 3 => gaussianReal 0 1) {x | c * √(∑ i, x i ^ 2) ≤ ∑ i, u i * x i} = ENNReal.ofReal ((1 - c) / 2)`
 
 ## `MechLib/GaussianCones.lean`: Normal inputs: symmetries, wedges and cones
 
@@ -146,6 +151,11 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `stdGaussianPi_real_sum_mul_pos`: `{w : ι → ℝ} (hw : w ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, w i * x i} = 1 / 2`
 - `stdGaussianPi_real_relu_eq_zero`: `{w : ι → ℝ} (hw : w ≠ 0) (b : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | relu (∑ i, w i * x i + b) = 0} = normalCdf (-b / √(∑ i, w i ^ 2))`
 - `stdGaussianPi_strictMono_comp_perm`: `{n : ℕ} (σ : Equiv.Perm (Fin n)) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
+
+## `MechLib/GaussianOrthants.lean`: Positive correlation of half-spaces under normal inputs (Harris, Slepian)
+
+- `stdGaussianPi_real_halfspace_mul_le_inter`: `{ι : Type*} [Fintype ι] {u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) (b : ℝ) {E : Set (ι → ℝ)} (hE : MeasurableSet E) (hmono : ∀ x ∈ E, ∀ t : ℝ, 0 ≤ t → x + t • u ∈ E) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b ≤ ∑ i, u i * x i} * (Measure.pi fun _ : ι => gaussianReal 0 1).real E ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real ({x | b ≤ ∑ i, u i * x i} ∩ E)`
+- `stdGaussianPi_real_prod_le_forall`: `{ι κ : Type*} [Fintype ι] (s : Finset κ) {w : κ → ι → ℝ} (b : κ → ℝ) (hw : ∀ j ∈ s, ∀ k ∈ s, 0 ≤ ∑ i, w j i * w k i) : ∏ j ∈ s, (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b j ≤ ∑ i, w j i * x i} ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ s, b j ≤ ∑ i, w j i * x i}`
 
 ## `MechLib/GaussianSlabs.lean`: Thin slabs and near ties under normal inputs
 
@@ -226,6 +236,8 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `lipschitzWith_relu`: `: LipschitzWith 1 relu`
 - `variance_relu_le`: `[IsProbabilityMeasure μ] {X : Ω → ℝ} (hX : MemLp X 2 μ) : Var[fun ω => relu (X ω); μ] ≤ Var[X; μ]`
 - `relu_integral_le_integral_relu`: `{X : Ω → ℝ} (hX : Integrable X μ) : relu (μ[X]) ≤ ∫ ω, relu (X ω) ∂μ`
+- `integral_mul_integral_le_integral_mul`: `{α : Type*} [MeasurableSpace α] {ν : Measure α} [IsProbabilityMeasure ν] {f g : α → ℝ} (hf : Measurable f) (hg : Measurable g) {C D : ℝ} (hfC : ∀ x, |f x| ≤ C) (hgD : ∀ x, |g x| ≤ D) (hfg : ∀ x y, 0 ≤ (f x - f y) * (g x - g y)) : (∫ x, f x ∂ν) * (∫ x, g x ∂ν) ≤ ∫ x, f x * g x ∂ν`
+- `measureReal_prod_eq_integral`: `{α β : Type*} [MeasurableSpace α] [MeasurableSpace β] {μ : Measure α} {ν : Measure β} [IsFiniteMeasure ν] {s : Set (α × β)} (hs : MeasurableSet s) : (μ.prod ν).real s = ∫ x, ν.real (Prod.mk x ⁻¹' s) ∂μ`
 
 ## `MechLib/NormalDensity.lean`: The standard normal density: integrals, ReLU moments and bounds on Φ
 
@@ -254,6 +266,12 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `normalCdf_le_taylor`: `{t : ℝ} (ht : 0 ≤ t) : normalCdf t ≤ 1 / 2 + (t - t ^ 3 / 6 + t ^ 5 / 40) * normalPdf 0`
 - `one_sub_normalCdf_le_normalPdf_div`: `{t : ℝ} (ht : 0 < t) : 1 - normalCdf t ≤ normalPdf t / t`
 - `mul_normalPdf_div_le_one_sub_normalCdf`: `{t : ℝ} (ht : 0 < t) : t * normalPdf t / (1 + t ^ 2) ≤ 1 - normalCdf t`
+- `normalCdf_sub_eq_integral`: `{a b : ℝ} (hab : a ≤ b) : normalCdf b - normalCdf a = ∫ s in Ioc a b, normalPdf s`
+- `normalPdf_le_normalPdf`: `{s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) : normalPdf t ≤ normalPdf s`
+- `normalCdf_sub_le_mul_normalPdf`: `{a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) : normalCdf b - normalCdf a ≤ (b - a) * normalPdf a`
+- `mul_normalPdf_le_normalCdf_sub`: `{a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) : (b - a) * normalPdf b ≤ normalCdf b - normalCdf a`
+- `normalCdf_sub_le_mul_normalPdf_of_nonpos`: `{a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) : normalCdf b - normalCdf a ≤ (b - a) * normalPdf b`
+- `mul_normalPdf_le_normalCdf_sub_of_nonpos`: `{a b : ℝ} (hb : b ≤ 0) (hab : a ≤ b) : (b - a) * normalPdf a ≤ normalCdf b - normalCdf a`
 
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 
