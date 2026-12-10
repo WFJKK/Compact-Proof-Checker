@@ -24,6 +24,8 @@ import MechLib.NormalDensity
 import MechLib.GaussianSlabs
 import MechLib.OrderStatistics
 import MechLib.TrigBounds
+import MechLib.ChiSquare
+import MechLib.GaussianCaps
 
 /-!
 # MechLib

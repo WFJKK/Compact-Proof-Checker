@@ -24,8 +24,13 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
   `normalCdf_le_taylor`), with `φ(0) = 1/√(2π)` (`normalPdf_zero`;
   `MechLib.sqrt_two_pi_bounds` brackets `√(2π)`). For `t < 0`, `Φ(t) = 1 - Φ(-t)`
   (`normalCdf_neg`).
-* Mills: the upper tail beyond `t > 0` is at most `φ(t)/t` (`one_sub_normalCdf_le_normalPdf_div`).
+* The upper tail beyond `t > 0` lies between `t φ(t)/(1 + t²)` (Gordon,
+  `mul_normalPdf_div_le_one_sub_normalCdf`) and `φ(t)/t` (Mills,
+  `one_sub_normalCdf_le_normalPdf_div`).
 * `exp (-u) ≤ 1 - u + u²/2` for `u ≥ 0` (`exp_neg_le_one_sub_add_sq_div_two`).
+* About `φ` itself: continuous, integrable, also times `z` and `z²`, its derivative, and its limit
+  `0` at infinity (`continuous_normalPdf`, `integrable_normalPdf`, `hasDerivAt_neg_normalPdf`,
+  `tendsto_normalPdf_atTop`).
 -/
 
 namespace MechLib
@@ -84,7 +89,14 @@ theorem normalPdf_neg (z : ℝ) : normalPdf (-z) = normalPdf z := by
 theorem normalPdf_zero : normalPdf 0 = (√(2 * π))⁻¹ := by
   simp [normalPdf]
 
-private theorem hasDerivAt_neg_normalPdf (z : ℝ) :
+/-- `φ` is continuous. -/
+theorem continuous_normalPdf : Continuous normalPdf := by
+  have : normalPdf = fun z => (√(2 * π))⁻¹ * rexp (-z ^ 2 / 2) := funext normalPdf_def
+  rw [this]
+  fun_prop
+
+/-- The density's derivative: `-φ` has derivative `z φ(z)`. -/
+theorem hasDerivAt_neg_normalPdf (z : ℝ) :
     HasDerivAt (fun z => -normalPdf z) (z * normalPdf z) z := by
   have h1 : HasDerivAt (fun z : ℝ => -z ^ 2 / 2) (-z) z := by
     have := ((hasDerivAt_pow 2 z).neg).div_const 2
@@ -99,26 +111,30 @@ private theorem hasDerivAt_neg_normalPdf (z : ℝ) :
   · simp only [normalPdf]
     ring
 
-private theorem integrable_mul_normalPdf : Integrable (fun z : ℝ => z * normalPdf z) := by
+/-- `z φ(z)` is integrable. -/
+theorem integrable_mul_normalPdf : Integrable (fun z : ℝ => z * normalPdf z) := by
   have h := (integrable_mul_exp_neg_mul_sq (b := 1 / 2) (by norm_num)).const_mul (√(2 * π))⁻¹
   refine h.congr (Eventually.of_forall fun z => ?_)
   simp only [normalPdf]
   ring_nf
 
-private theorem integrable_normalPdf : Integrable normalPdf := by
+/-- `φ` is integrable. -/
+theorem integrable_normalPdf : Integrable normalPdf := by
   have h := (integrable_exp_neg_mul_sq (b := 1 / 2) (by norm_num)).const_mul (√(2 * π))⁻¹
   refine h.congr (Eventually.of_forall fun z => ?_)
   simp only [normalPdf]
   ring_nf
 
-private theorem integrable_sq_mul_normalPdf : Integrable (fun z : ℝ => z ^ 2 * normalPdf z) := by
+/-- `z² φ(z)` is integrable. -/
+theorem integrable_sq_mul_normalPdf : Integrable (fun z : ℝ => z ^ 2 * normalPdf z) := by
   have h0 := integrable_rpow_mul_exp_neg_mul_sq (b := 1 / 2) (by norm_num) (s := 2) (by norm_num)
   have h := h0.const_mul (√(2 * π))⁻¹
   refine h.congr (Eventually.of_forall fun z => ?_)
   simp only [normalPdf, Real.rpow_two]
   ring_nf
 
-private theorem tendsto_normalPdf_atTop : Tendsto normalPdf atTop (𝓝 0) := by
+/-- `φ(z) → 0` as `z → ∞`. -/
+theorem tendsto_normalPdf_atTop : Tendsto normalPdf atTop (𝓝 0) := by
   have h1 : Tendsto (fun z : ℝ => z ^ 2 / 2) atTop atTop :=
     (tendsto_pow_atTop (two_ne_zero : (2 : ℕ) ≠ 0)).atTop_div_const (by norm_num : (0 : ℝ) < 2)
   have h : Tendsto (fun z : ℝ => -z ^ 2 / 2) atTop atBot := by
@@ -398,5 +414,54 @@ theorem one_sub_normalCdf_le_normalPdf_div {t : ℝ} (ht : 0 < t) :
   rw [h1]
   refine hle.trans (le_of_eq ?_)
   rw [integral_div, integral_Ioi_mul_normalPdf]
+
+/-- Gordon's lower bound on the upper tail: for `t > 0`, `t φ(t) / (1 + t²) ≤ 1 - Φ(t)`. With
+`one_sub_normalCdf_le_normalPdf_div` it brackets the tail. -/
+theorem mul_normalPdf_div_le_one_sub_normalCdf {t : ℝ} (ht : 0 < t) :
+    t * normalPdf t / (1 + t ^ 2) ≤ 1 - normalCdf t := by
+  have hderiv : ∀ s ∈ Ici t, HasDerivAt (fun s => -(normalPdf s / s))
+      (normalPdf s + normalPdf s / s ^ 2) s := by
+    intro s hs
+    have hs0 : s ≠ 0 := (lt_of_lt_of_le ht hs).ne'
+    have h2 := (hasDerivAt_neg_normalPdf s).div (hasDerivAt_id s) hs0
+    convert h2 using 1
+    · ext w
+      simp [neg_div]
+    · simp only [id]
+      field_simp
+      ring
+  have hint : IntegrableOn (fun s => normalPdf s + normalPdf s / s ^ 2) (Ioi t) := by
+    refine integrable_normalPdf.integrableOn.add ?_
+    have hb : IntegrableOn (fun s => normalPdf s / t ^ 2) (Ioi t) :=
+      (integrable_normalPdf.div_const _).integrableOn
+    refine hb.mono' ?_ ?_
+    · exact (ContinuousOn.div continuous_normalPdf.continuousOn (continuous_pow 2).continuousOn
+        fun s hs => pow_ne_zero 2 (ht.trans hs).ne').aestronglyMeasurable measurableSet_Ioi
+    · refine (ae_restrict_iff' measurableSet_Ioi).2 (Eventually.of_forall fun s hs => ?_)
+      have hs' : t < s := hs
+      rw [Real.norm_eq_abs, abs_of_nonneg (div_nonneg (normalPdf_nonneg s) (sq_nonneg s))]
+      have hts : t ^ 2 ≤ s ^ 2 := by nlinarith
+      exact div_le_div_of_nonneg_left (normalPdf_nonneg s) (by positivity) hts
+  have hlim : Tendsto (fun s => -(normalPdf s / s)) atTop (𝓝 0) := by
+    have := (tendsto_normalPdf_atTop.mul tendsto_inv_atTop_zero).neg
+    simpa [div_eq_mul_inv] using this
+  have h := integral_Ioi_of_hasDerivAt_of_tendsto' hderiv hint hlim
+  have hcmp : ∫ s in Ioi t, (normalPdf s + normalPdf s / s ^ 2)
+      ≤ ∫ s in Ioi t, (1 + 1 / t ^ 2) * normalPdf s := by
+    refine setIntegral_mono_on hint (integrable_normalPdf.integrableOn.const_mul _)
+      measurableSet_Ioi fun s hs => ?_
+    have hs' : t < s := hs
+    have hts : t ^ 2 ≤ s ^ 2 := by nlinarith
+    have : normalPdf s / s ^ 2 ≤ normalPdf s / t ^ 2 :=
+      div_le_div_of_nonneg_left (normalPdf_nonneg s) (by positivity) hts
+    calc normalPdf s + normalPdf s / s ^ 2 ≤ normalPdf s + normalPdf s / t ^ 2 := by linarith
+      _ = (1 + 1 / t ^ 2) * normalPdf s := by ring
+  rw [integral_const_mul, integral_Ioi_normalPdf, normalCdf_neg, h] at hcmp
+  have ht2 : 0 < 1 + t ^ 2 := by positivity
+  rw [div_le_iff₀ ht2]
+  have key : normalPdf t / t ≤ (1 + 1 / t ^ 2) * (1 - normalCdf t) := by linarith
+  calc t * normalPdf t = t ^ 2 * (normalPdf t / t) := by field_simp
+    _ ≤ t ^ 2 * ((1 + 1 / t ^ 2) * (1 - normalCdf t)) := by gcongr
+    _ = (1 - normalCdf t) * (1 + t ^ 2) := by field_simp; ring
 
 end MechLib

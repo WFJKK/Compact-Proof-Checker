@@ -1,4 +1,5 @@
 import MechLib.NormalDensity
+import MechLib.ChiSquare
 
 /-!
 # Thin slabs and near ties under normal inputs
@@ -12,6 +13,10 @@ of the label).
 * A finite union of slabs, by the union bound (`stdGaussianPi_real_exists_slab_le`).
 * Near ties: for a set `s` of pairs of different positions,
   `P(some (i, j) ∈ s has |x i - x j| ≤ t) ≤ |s| t / √π` (`stdGaussianPi_real_exists_close_le`).
+* Both relative to the size of the input, with the chi-square tail (`MechLib.ChiSquare`) for
+  `‖x‖² ≥ n s`, `s ≥ 1`: `P(|w·x| ≤ t ‖x‖) ≤ 2t √(n s) / (‖w‖ √(2π)) + (√(s exp (1 - s)))ⁿ`
+  (`stdGaussianPi_real_abs_le_mul_norm_le`) and the same for near ties
+  (`stdGaussianPi_real_exists_close_mul_norm_le`).
 -/
 
 namespace MechLib
@@ -124,5 +129,60 @@ theorem stdGaussianPi_real_exists_close_le (s : Finset (Fin n × Fin n))
     have hπ : 0 < √π := Real.sqrt_pos.2 Real.pi_pos
     field_simp
   rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul]
+
+/-- A slab relative to the size of the input: for `w ≠ 0`, `t ≥ 0` and `s ≥ 1`,
+`P(|w·x| ≤ t ‖x‖) ≤ 2 t √(n s) / (‖w‖ √(2π)) + (√(s exp (1 - s)))ⁿ` with `n = card ι`. -/
+theorem stdGaussianPi_real_abs_le_mul_norm_le {w : ι → ℝ} (hw : w ≠ 0) {t s : ℝ} (ht : 0 ≤ t)
+    (hs : 1 ≤ s) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1).real
+        {x | |∑ i, w i * x i| ≤ t * √(∑ i, x i ^ 2)}
+      ≤ 2 * (t * √((Fintype.card ι : ℝ) * s)) / (√(∑ i, w i ^ 2) * √(2 * π))
+        + (√(s * rexp (1 - s))) ^ Fintype.card ι := by
+  set r := √((Fintype.card ι : ℝ) * s) with hr
+  have hsub : {x : ι → ℝ | |∑ i, w i * x i| ≤ t * √(∑ i, x i ^ 2)} ⊆
+      {x | |∑ i, w i * x i - 0| ≤ t * r} ∪ {x | (Fintype.card ι : ℝ) * s ≤ ∑ i, x i ^ 2} := by
+    intro x hx
+    have hx' : |∑ i, w i * x i| ≤ t * √(∑ i, x i ^ 2) := hx
+    by_cases h : (Fintype.card ι : ℝ) * s ≤ ∑ i, x i ^ 2
+    · exact Or.inr h
+    · left
+      push Not at h
+      have hle : √(∑ i, x i ^ 2) ≤ r := Real.sqrt_le_sqrt h.le
+      show |∑ i, w i * x i - 0| ≤ t * r
+      rw [sub_zero]
+      exact hx'.trans (mul_le_mul_of_nonneg_left hle ht)
+  calc _ ≤ _ := measureReal_mono hsub
+    _ ≤ _ := measureReal_union_le _ _
+    _ ≤ _ := add_le_add (stdGaussianPi_real_abs_sub_le hw 0 (by positivity))
+        (stdGaussianPi_real_sum_sq_ge_le hs)
+
+/-- Near ties relative to the size of the input: for a set `S` of pairs of different positions,
+`t ≥ 0` and `s ≥ 1`,
+`P(some (i, j) ∈ S has |x i - x j| ≤ t ‖x‖) ≤ |S| t √(n s) / √π + (√(s exp (1 - s)))ⁿ`. -/
+theorem stdGaussianPi_real_exists_close_mul_norm_le (S : Finset (Fin n × Fin n))
+    (hS : ∀ p ∈ S, p.1 ≠ p.2) {t s : ℝ} (ht : 0 ≤ t) (hs : 1 ≤ s) :
+    (Measure.pi fun _ : Fin n => gaussianReal 0 1).real
+        {x | ∃ p ∈ S, |x p.1 - x p.2| ≤ t * √(∑ i, x i ^ 2)}
+      ≤ S.card * (t * √((n : ℝ) * s) / √π) + (√(s * rexp (1 - s))) ^ n := by
+  set r := √((n : ℝ) * s) with hr
+  have hsub : {x : Fin n → ℝ | ∃ p ∈ S, |x p.1 - x p.2| ≤ t * √(∑ i, x i ^ 2)} ⊆
+      {x | ∃ p ∈ S, |x p.1 - x p.2| ≤ t * r} ∪
+        {x | ((Fintype.card (Fin n) : ℕ) : ℝ) * s ≤ ∑ i, x i ^ 2} := by
+    intro x hx
+    obtain ⟨p, hp, hpx⟩ := hx
+    by_cases h : ((Fintype.card (Fin n) : ℕ) : ℝ) * s ≤ ∑ i, x i ^ 2
+    · exact Or.inr h
+    · left
+      push Not at h
+      rw [Fintype.card_fin] at h
+      have hle : √(∑ i, x i ^ 2) ≤ r := Real.sqrt_le_sqrt h.le
+      exact ⟨p, hp, hpx.trans (mul_le_mul_of_nonneg_left hle ht)⟩
+  have h2 := stdGaussianPi_real_sum_sq_ge_le (ι := Fin n) hs
+  rw [Fintype.card_fin] at h2
+  calc _ ≤ _ := measureReal_mono hsub
+    _ ≤ _ := measureReal_union_le _ _
+    _ ≤ _ := by
+      rw [Fintype.card_fin]
+      exact add_le_add (stdGaussianPi_real_exists_close_le S hS (by positivity)) h2
 
 end MechLib
