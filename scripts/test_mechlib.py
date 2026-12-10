@@ -5,6 +5,7 @@ library is built, every declaration rests on the standard axioms."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,12 +50,10 @@ def test_every_declaration_rests_on_the_standard_axioms(tmp_path):
     r = subprocess.run([lake, "env", "lean", str(probe)], cwd=PROJECT, capture_output=True, text=True, timeout=1200,
                        env={**os.environ, "PATH": f"{Path(lake).parent}:{os.environ.get('PATH', '')}"})
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
-    seen = 0
-    for line in r.stdout.splitlines():
-        if "depends on axioms:" in line:
-            seen += 1
-            used = {a.strip() for a in line.split("[", 1)[1].rstrip("]").split(",")}
-            assert used <= STANDARD, line
-        elif "does not depend on any axioms" in line:
-            seen += 1
+    # Lean wraps the list of a long name over several lines, so read the output as one text
+    lists = re.findall(r"'MechLib\.[^']+' depends on axioms: \[([^\]]*)\]", r.stdout)
+    for found in lists:
+        used = {a.strip() for a in found.split(",")}
+        assert used <= STANDARD, found
+    seen = len(lists) + r.stdout.count("does not depend on any axioms")
     assert seen == len(names), (seen, len(names), r.stdout[-1000:])

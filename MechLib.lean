@@ -27,6 +27,7 @@ import MechLib.TrigBounds
 import MechLib.ChiSquare
 import MechLib.GaussianCaps
 import MechLib.GaussianOrthants
+import MechLib.Concentration
 
 /-!
 # MechLib

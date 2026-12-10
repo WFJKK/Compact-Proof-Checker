@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-314 declarations in 28 files.
+334 declarations in 29 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -76,6 +76,29 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `stdGaussianPi_eq_withDensity`: `: (Measure.pi fun _ : ι => gaussianReal 0 1) = (volume : Measure (ι → ℝ)).withDensity (fun x => ∏ i, gaussianPDF 0 1 (x i))`
 - `volume_sum_sq_le`: `[Nonempty ι] {s : ℝ} (hs : 0 ≤ s) : volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ s} = ENNReal.ofReal (√s) ^ Fintype.card ι * ENNReal.ofReal (√π ^ Fintype.card ι / Gamma (Fintype.card ι / 2 + 1))`
 - `Gamma_add_half_div_Gamma_add_one`: `(j : ℕ) : Gamma (j + 1 / 2) / Gamma (j + 1) = √π * j.centralBinom / 4 ^ j`
+
+## `MechLib/Concentration.lean`: Concentration of Lipschitz functions of normal inputs
+
+- `stdGaussianPi_prod_map_rotate`: `(θ : ℝ) : ((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1)).map (fun p : (ι → ℝ) × (ι → ℝ) => (fun i => p.1 i * sin θ + p.2 i * cos θ, fun i => p.1 i * cos θ - p.2 i * sin θ)) = (Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `integral_exp_sum_mul_stdGaussianPi`: `(c : ι → ℝ) : ∫ y, rexp (∑ i, c i * y i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = rexp ((∑ i, c i ^ 2) / 2)`
+- `abs_fderiv_apply_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {x : ι → ℝ} (hd : DifferentiableAt ℝ f x) (v : ι → ℝ) : |fderiv ℝ f x v| ≤ L * √(∑ i, v i ^ 2)`
+- `sum_sq_fderiv_le_of_lipschitz`: `[DecidableEq ι] {f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {x : ι → ℝ} (hd : DifferentiableAt ℝ f x) : ∑ i, (fderiv ℝ f x (Pi.single i 1)) ^ 2 ≤ L ^ 2`
+- `lipschitzWith_of_lipschitz_euclidean`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : LipschitzWith (Real.toNNReal (L * √(Fintype.card ι))) f`
+- `ae_differentiableAt_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : ∀ᵐ x ∂(Measure.pi fun _ : ι => gaussianReal 0 1), DifferentiableAt ℝ f x`
+- `integrable_exp_mul_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (a : ℝ) : Integrable (fun y => rexp (a * f y)) (Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `lipschitzWith_path`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (x y : ι → ℝ) : LipschitzWith (Real.toNNReal (L * √2 * √(∑ i, x i ^ 2 + ∑ i, y i ^ 2))) (fun θ => f (fun i => x i * sin θ + y i * cos θ))`
+- `sub_eq_integral_deriv_path`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (x y : ι → ℝ) : f x - f y = ∫ θ in (0 : ℝ)..(π / 2), deriv (fun θ => f (fun i => x i * sin θ + y i * cos θ)) θ`
+- `hasDerivAt_path`: `[Finite ι] {f : (ι → ℝ) → ℝ} (x y : ι → ℝ) {θ : ℝ} (hd : DifferentiableAt ℝ f (fun i => x i * sin θ + y i * cos θ)) : HasDerivAt (fun θ => f (fun i => x i * sin θ + y i * cos θ)) (fderiv ℝ f (fun i => x i * sin θ + y i * cos θ) (fun i => x i * cos θ - y i * sin θ)) θ`
+- `ofReal_exp_mul_sub_le_path`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (x y : ι → ℝ) (lam : ℝ) : ENNReal.ofReal (rexp (lam * (f x - f y))) ≤ ENNReal.ofReal (2 / π) * ∫⁻ θ in Ioc 0 (π / 2), ENNReal.ofReal (rexp (lam * (π / 2) * deriv (fun θ => f (fun i => x i * sin θ + y i * cos θ)) θ))`
+- `fderiv_apply_eq_sum`: `[DecidableEq ι] (f : (ι → ℝ) → ℝ) (x v : ι → ℝ) : fderiv ℝ f x v = ∑ i, v i * fderiv ℝ f x (Pi.single i 1)`
+- `measurable_fderiv_apply_prod`: `[Finite ι] (f : (ι → ℝ) → ℝ) : Measurable (fun q : (ι → ℝ) × (ι → ℝ) => fderiv ℝ f q.1 q.2)`
+- `lintegral_exp_fderiv_le`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (a : ℝ) (x : ι → ℝ) : ∫⁻ y, ENNReal.ofReal (rexp (a * fderiv ℝ f x y)) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ ENNReal.ofReal (rexp (a ^ 2 * L ^ 2 / 2))`
+- `lintegral_prod_exp_fderiv_le`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (a : ℝ) : ∫⁻ q, ENNReal.ofReal (rexp (a * fderiv ℝ f q.1 q.2)) ∂((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1)) ≤ ENNReal.ofReal (rexp (a ^ 2 * L ^ 2 / 2))`
+- `lintegral_exp_deriv_path_eq`: `{f : (ι → ℝ) → ℝ} (hdiff : ∀ᵐ x ∂(Measure.pi fun _ : ι => gaussianReal 0 1), DifferentiableAt ℝ f x) (a θ : ℝ) : ∫⁻ p, ENNReal.ofReal (rexp (a * deriv (fun θ => f (fun i => p.1 i * sin θ + p.2 i * cos θ)) θ)) ∂((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1)) = ∫⁻ q, ENNReal.ofReal (rexp (a * fderiv ℝ f q.1 q.2)) ∂((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1))`
+- `integral_exp_mul_sub_integral_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (lam : ℝ) : ∫ x, rexp (lam * (f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1))) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ rexp (lam ^ 2 * π ^ 2 * L ^ 2 / 8)`
+- `stdGaussianPi_real_le_sub_integral_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | t ≤ f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1)} ≤ rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
+- `stdGaussianPi_real_sub_integral_le_neg_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ -t} ≤ rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
+- `stdGaussianPi_real_le_abs_sub_integral_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | t ≤ |f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1)|} ≤ 2 * rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
 
 ## `MechLib/Convexity.lean`: Convex functions on ranges and boxes
 
