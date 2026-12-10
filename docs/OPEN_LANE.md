@@ -30,9 +30,11 @@ equals or exceeds the label's. The module imports `CompactCheck.SpecWrong`. Ever
 of correct inputs (the counted language, the size budget, the plan's bits, the bill, the last-bits test), and
 the receipt says which claim it is (`claim`: right or wrong). No input is both
 (`numCorrect_add_numWrong_le`), so a count C of correct inputs and a count W of wrong ones put the accuracy
-between C / T and 1 - W / T. Networks on tokens only so far. The library has no ready-made rule for a wrong
-input: `wrong_of_output` and `wrong_of_singleOk_false` are where such a proof ends, and what leads there is
-the proof's own. Example: `examples/open_lane/max2_tiny_wrong` (the statement, on a checker that counts none).
+between C / T and 1 - W / T. The library has no ready-made rule for a wrong input: `wrong_of_output` and
+`wrong_of_singleOk_false` are where such a proof ends, and what leads there is the proof's own. Example:
+`examples/open_lane/max2_tiny_wrong` (the statement, on a checker that counts none). On a network on real
+inputs the claim is about cells (policy v25, docs/REAL_INPUTS.md): `WrongCellsBound n graph w task` of
+`CompactCheck/SpecWrongReal.lean`, under the same table of cut-point bounds.
 
 A manifest may give the network another name for its protected modules, `"network_as": "model"` (policy v23;
 `--as model` on `compile`): the modules are then `Protected.N_model` and `Protected.N_model_c<claimed>`, with the

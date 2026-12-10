@@ -95,6 +95,11 @@ own weights: `"table": true` there is what makes `QuantileBounds task.bins weigh
 (`quantileBounds_of_ok`), so that a count the compiled checker returns on it bounds the probability. The
 statement names `QuantileBounds` and `CellsBound` without importing them (this program does without the
 measure theory); the kernel finds them in the protected module's imports.
+
+A proof of wrong cells on such a network (`sound-wrong`, policy v25, SpecWrongReal.lean) is asked for the same
+statement with `WrongCellsBound n graph w task` in the place of `CellsBound n graph w task`: the probability of a
+correct answer is at most `1 - n / bins ^ positions`. The candidate imports `CompactCheck.SpecWrongReal`, where
+the kernel finds the name.
 -/
 
 open Lean
@@ -274,14 +279,16 @@ def rtaskT : Expr := mkConst ``CompactCheck.RTask
 def quantileBoundsE (task : Name) (w : Expr) : Expr :=
   mkApp2 (mkConst `CompactCheck.QuantileBounds) (mkApp (mkConst ``CompactCheck.RTask.bins) (mkConst task)) w
 
-/-- `CellsBound n graph w task` (SpecReal.lean), named. -/
-def cellsBoundE (n : Expr) (graph : Name) (w : Expr) (task : Name) : Expr :=
-  mkApp4 (mkConst `CompactCheck.CellsBound) n (mkConst graph) w (mkConst task)
+/-- `CellsBound n graph w task` (SpecReal.lean), named; with `bound` = `CompactCheck.WrongCellsBound`, the
+    claim of a proof of wrong cells (SpecWrongReal.lean, policy v25). -/
+def cellsBoundE (n : Expr) (graph : Name) (w : Expr) (task : Name) (bound : Name := `CompactCheck.CellsBound) :
+    Expr :=
+  mkApp4 (mkConst bound) n (mkConst graph) w (mkConst task)
 
 /-- The soundness shape of a checker `D : Checker` on a network on real inputs:
     `∀ (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost), QuantileBounds task.bins w →
       CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task`. -/
-def soundTypeReal (D graph task : Name) : Expr :=
+def soundTypeReal (D graph task : Name) (bound : Name := `CompactCheck.CellsBound) : Expr :=
   -- inside the table hypothesis: w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
   let hq := quantileBoundsE task (mkBVar 3)
   -- inside the run's hypothesis: w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, hq = bvar 0
@@ -289,14 +296,14 @@ def soundTypeReal (D graph task : Name) : Expr :=
     (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (counted D) (envE (mkBVar 4) (mkBVar 3)))
     (someE (prodT natT costT) (pairE natT costT (mkBVar 2) (mkBVar 1)))
   -- inside the conclusion: w = bvar 5, c = bvar 4, n = bvar 3, cost = bvar 2, hq = bvar 1, h = bvar 0
-  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task
+  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task bound
   mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
     (mkForall `cost .default costT (mkForall `hq .default hq (mkForall `h .default hyp concl)))))
 
 /-- The same for a planned checker, for every plan:
     `∀ (p : List Nat) (w : Weights ℚ) (c : Cert) (n : Nat) (cost : Cost), QuantileBounds task.bins w →
       CostM.exec (D p Interp.counting) ⟨w, c⟩ = some (n, cost) → CellsBound n graph w task`. -/
-def soundTypeRealPlanned (D graph task : Name) : Expr :=
+def soundTypeRealPlanned (D graph task : Name) (bound : Name := `CompactCheck.CellsBound) : Expr :=
   -- inside the table hypothesis: p = bvar 4, w = bvar 3, c = bvar 2, n = bvar 1, cost = bvar 0
   let hq := quantileBoundsE task (mkBVar 3)
   -- inside the run's hypothesis: p = bvar 5, w = bvar 4, c = bvar 3, n = bvar 2, cost = bvar 1, hq = bvar 0
@@ -304,12 +311,16 @@ def soundTypeRealPlanned (D graph task : Name) : Expr :=
     (mkApp3 (mkConst ``CompactCheck.CostM.exec) natT (countedPlanned D (mkBVar 5)) (envE (mkBVar 4) (mkBVar 3)))
     (someE (prodT natT costT) (pairE natT costT (mkBVar 2) (mkBVar 1)))
   -- inside the conclusion: p = bvar 6, w = bvar 5, c = bvar 4, n = bvar 3, cost = bvar 2, hq = bvar 1, h = bvar 0
-  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task
+  let concl := cellsBoundE (mkBVar 3) graph (mkBVar 5) task bound
   mkForall `p .default listNatT (mkForall `w .default weightsT (mkForall `c .default certT (mkForall `n .default natT
     (mkForall `cost .default costT (mkForall `hq .default hq (mkForall `h .default hyp concl))))))
 
 /-- `numWrong` (SpecWrong.lean), named: this program does not import it. -/
 def numWrongName : Name := `CompactCheck.numWrong
+
+/-- `WrongCellsBound` (SpecWrongReal.lean), named: the claim of a proof of wrong cells on a network on real
+    inputs (policy v25). -/
+def wrongCellsBoundName : Name := `CompactCheck.WrongCellsBound
 
 /-- The soundness statement asked of the checker `D` on the protected module `prot`: on tokens (`soundType`) or,
     when the protected `task` is a real task, on real inputs (`soundTypeReal`); an error when the protected
@@ -323,9 +334,13 @@ def soundStatement (kenv : Kernel.Environment) (prot D : Name) (planned : Bool) 
   | some ci =>
     if wrong then
       -- a proof of wrong inputs (policy v24, SpecWrong.lean): the same shape with `numWrong` for `numCorrect`,
-      -- named, since this program does not import it. Networks on tokens only so far.
+      -- named, since this program does not import it. On a network on real inputs (policy v25,
+      -- SpecWrongReal.lean): the real shape with `WrongCellsBound` for `CellsBound`, under the same table.
       if ci.type == rtaskT then
-        .error "a proof of wrong inputs is not yet taken for a network on real inputs"
+        match [`CompactCheck.QuantileBounds, wrongCellsBoundName].find? (fun c => (kenv.find? c).isNone) with
+        | some c => .error s!"the candidate's imports have no {c}, which the statement of a proof of wrong cells names: import CompactCheck.SpecWrongReal"
+        | none => .ok (if planned then soundTypeRealPlanned D graph task wrongCellsBoundName
+            else soundTypeReal D graph task wrongCellsBoundName)
       else if (kenv.find? numWrongName).isNone then
         .error s!"the candidate's imports have no {numWrongName}, which the statement of a proof of wrong inputs names: import CompactCheck.SpecWrong"
       else .ok (if planned then soundTypePlanned D graph task numWrongName else soundType D graph task numWrongName)
@@ -1104,7 +1119,7 @@ def main (args : List String) : IO UInt32 := do
     soundOnly prot D sound rest false
   | "sound-planned" :: prot :: D :: sound :: rest =>
     soundOnly prot D sound rest true
-  | "sound-wrong" :: prot :: D :: sound :: rest =>  -- a proof of wrong inputs: n ≤ numWrong (policy v24)
+  | "sound-wrong" :: prot :: D :: sound :: rest =>  -- wrong inputs: n ≤ numWrong (v24); wrong cells: WrongCellsBound (v25)
     soundOnly prot D sound rest false (wrong := true)
   | "sound-wrong-planned" :: prot :: D :: sound :: rest =>
     soundOnly prot D sound rest true (wrong := true)

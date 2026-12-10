@@ -34,6 +34,32 @@ lists of inputs, boxes and `countP`, and one more line reaches the probability.
 
 The claim itself does not mention cells. A proof may bound the probability another way.
 
+## Wrong cells (policy v25, 10 December 2026)
+
+The other side, as `SpecWrong.lean` is for a network on tokens. A submission with `"claim": "wrong"` in its
+scored block claims, for its count `n`,
+
+    P(the network is right)  ≤  1 - n / bins ^ positions
+
+In Lean (`SpecWrongReal.lean`): `WrongCellsBound n graph weights task`, written without a subtraction as
+`bins ^ positions * probCorrect + n ≤ bins ^ positions`, and asked under the same table:
+
+    ∀ w c n cost, QuantileBounds task.bins w →
+      CostM.exec (D Interp.counting) ⟨w, c⟩ = some (n, cost) → WrongCellsBound n graph w task
+
+A cell is wrong when the network answers every real input in it wrongly (`WrongAt`: another logit equals or
+exceeds the label's; a tie counts as wrong). `numCellsWrong` counts such cells, and
+
+    wrongCellsBound_of_le :  QuantileBounds task.bins w  →  n ≤ numCellsWrong graph w task  →  WrongCellsBound n graph w task
+
+The proof (`wrongCellsBound_numCellsWrong`): for the true cut points within the table, the wrong cells are a
+measurable set of probability `numCellsWrong / bins ^ positions` that holds no correctly answered input, so the
+correctly answered ones lie in its complement. A cell that the network's errors cut through is neither right nor
+wrong at every point: no proof on either side counts it. With `C` right and `W` wrong cells proved,
+`C + W ≤ bins ^ positions` (`cellsBound_add_wrongCellsBound_le`). The candidate imports
+`CompactCheck.SpecWrongReal`. Example: `examples/open_lane/rnn_real_tiny_wrong` (the statement, on a checker
+that counts none).
+
 ## The table of cut-point bounds
 
 The quantiles are not rational. A network on real inputs carries rational bounds of them in its weights: the
@@ -100,8 +126,10 @@ time. It is a floor and an example, as brute force is. Rules for groups of cells
 
 Beyond `Spec.lean`'s list: `SemanticsReal.lean` (a graph on a real input: the input operation gives the
 numbers, shape `[1, positions, 1]`), `TaskReal.lean`'s label on real numbers, `CorrectReal.lean`, and
-`SpecReal.lean`'s `probCorrect` and `CellsBound`. Not the bins, the table, its test, the cell rule or
-`numCellsRight`: they are means, and the theorems connect them to the claim.
+`SpecReal.lean`'s `probCorrect` and `CellsBound`; for a proof of wrong cells `SpecWrongReal.lean`'s
+`WrongCellsBound`, which names nothing but `probCorrect`. Not the bins, the table, its test, the cell rule,
+`numCellsRight`, `WrongAt`, `CellWrong` or `numCellsWrong`: they are means, and the theorems connect them to the
+claim.
 
 `probCorrect` is Mathlib's measure of a set, which is defined for every set. No theorem here needs the set of
 correctly answered inputs to be measurable: every bound goes through cells, which are.
@@ -124,6 +152,7 @@ correctly answered inputs to be measurable: every bound goes through cells, whic
 | `QuantileTest.lean` | `quantileBoundsOk`, the table test on a network's weights | rationals only |
 | `CellCount.lean` | `CellRight`, `numCellsRight`, cells as lists and as functions | finite sets |
 | `SpecReal.lean` | `probCorrect`, `CellsBound`, `QuantileBounds`, `cellsBound_of_le` | measure theory |
+| `SpecWrongReal.lean` | `WrongAt`, `CellWrong`, `numCellsWrong`, `WrongCellsBound`, `wrongCellsBound_of_le` | measure theory |
 
 Every theorem rests on `propext`, `Classical.choice` and `Quot.sound` alone.
 

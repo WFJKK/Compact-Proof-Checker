@@ -170,7 +170,7 @@ def test_the_worked_example_is_accepted_and_counts_the_cells_the_rule_accepts(wo
     assert s["status"] == "scored", s
     assert s["bill"] == LEAF * run and s["extract"] == 32 + 2 * 7 and s["length"] == s["bill"] + s["extract"]
     assert s["last_bits"]["passed"] is True
-    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v24"
+    assert r["execution_assurance"] == "compiled_instance" and r["policy_version"] == "open-lane-policy-v25"
 
 
 def test_a_table_that_fails_the_test_certifies_nothing(work, tmp_path, monkeypatch):
@@ -225,6 +225,49 @@ def test_the_statement_on_tokens_is_not_the_statement_on_real_inputs(work, tmp_p
     assert r["status"] == "rejected" and "declaration type mismatch" in r["reason"], r
     asked = r["reason"].split("expected to have type", 1)[1]
     assert "CompactCheck.QuantileBounds" in asked and "CompactCheck.CellsBound n" in asked
+
+
+WRONG = PROJECT / "examples" / "open_lane" / "rnn_real_tiny_wrong"
+
+
+def test_a_proof_of_wrong_cells_is_asked_for_WrongCellsBound(work, tmp_path):
+    """Policy v25: on a network on real inputs `"claim": "wrong"` asks the kernel for the real statement with
+    `WrongCellsBound` (SpecWrongReal.lean) in the place of `CellsBound`, under the same table: the count of the
+    service's run is a number of cells wrong at every point, and the probability of a correct answer is at most
+    1 - count / 8 ^ 3. examples/open_lane/rnn_real_tiny_wrong counts none: accepted and scored like any proof, in
+    the minimal-knowledge condition of an agent's run. A proof of right cells is not one of wrong cells, nor the
+    other way round, and the reason of a mismatch shows the statement asked for."""
+    r = submit(WRONG, work, knowledge="minimal")
+    assert r["status"] == "accepted" and r["claim"] == "wrong" and r["certified_count"] == 0, r["reason"]
+    assert r["run"] == "compiled" and r["scoring"]["status"] == "scored"
+    assert set(r["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
+    assert r["policy_version"] == "open-lane-policy-v25"
+    # the worked example's soundness theorem is about CellsBound: not what a proof of wrong cells must prove
+    importing = SOURCE.replace("import CompactCheck.SpecReal\n", "import CompactCheck.SpecReal\nimport CompactCheck.SpecWrongReal\n")
+    assert importing != SOURCE
+    right_as_wrong = submit(variant(tmp_path, "real-right-as-wrong", importing, manifest={"scored": {
+        "run": "compiled", "claim": "wrong", "checker": "Candidate.RnnRealTinyRun.D",
+        "sound": "Candidate.RnnRealTinyRun.D_sound", "certificate": []}}), work)
+    assert right_as_wrong["status"] == "rejected" and right_as_wrong["certified_count"] is None
+    assert "CompactCheck.WrongCellsBound n" in right_as_wrong["reason"].split("expected to have type", 1)[1]
+    # and this example's is about WrongCellsBound: not what a proof of right cells must prove
+    d = tmp_path / "real-wrong-as-right"
+    shutil.copytree(WRONG, d)
+    m = json.loads((d / "manifest.json").read_text())
+    m.update(candidate_id="real-wrong-as-right")
+    m["scored"]["claim"] = "right"
+    (d / "manifest.json").write_text(json.dumps(m))
+    wrong_as_right = submit(d, work, knowledge="minimal")
+    assert wrong_as_right["status"] == "rejected" and wrong_as_right["certified_count"] is None
+    # a candidate that does not import the statement's module is told which to import
+    d = tmp_path / "real-wrong-no-import"
+    shutil.copytree(EXAMPLE, d)
+    m = json.loads((d / "manifest.json").read_text())
+    m.update(candidate_id="real-wrong-no-import")
+    m["scored"]["claim"] = "wrong"
+    (d / "manifest.json").write_text(json.dumps(m))
+    no_import = submit(d, work)
+    assert no_import["status"] == "rejected" and "import CompactCheck.SpecWrongReal" in no_import["reason"]
 
 
 PLANNED = """import Protected.N_rnn2nd_real_tiny_k8_s0

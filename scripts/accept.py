@@ -274,7 +274,13 @@ COST_MODEL = "cost-v3"  # the prices (CountedCheck.lean, core/check/cost.py of t
 # proof of correct inputs: the counted language, the size budget, the plan's bits, the bill, the last-bits test.
 # The receipt says which claim it is (`claim`: right or wrong). Networks on tokens only so far; a network on real
 # inputs is refused. Nothing changes for a submission without the field.
-POLICY_VERSION = "open-lane-policy-v24"
+# v25 (10 December 2026): a proof of wrong cells on a network on real inputs. `"claim": "wrong"` there asks the
+# kernel for the real soundness statement with `WrongCellsBound` in the place of `CellsBound`
+# (CompactCheck/SpecWrongReal.lean): under the same table of cut-point bounds, the count of the run is a number of
+# cells on which the network answers every real input wrongly, and the probability of a correct answer is at most
+# 1 - count / bins ^ positions. The candidate imports CompactCheck.SpecWrongReal. Everything else is as for a
+# proof of right cells. Nothing changes for networks on tokens or for a submission without the field.
+POLICY_VERSION = "open-lane-policy-v25"
 CLAIMS = ("right", "wrong")
 ASSURANCE = "kernel_checked_instance"  # a scored result's count and bill are both kernel-checked, never executed
 ASSURANCE_RUN = "compiled_instance"  # soundness is kernel-checked; the count and the bill are the compiled checker's run
