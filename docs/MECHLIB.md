@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-586 declarations in 49 files.
+610 declarations in 53 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -559,6 +559,16 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianMatrix_real_le_sum_sq_mulVec_le`: `{x : ι → ℝ} (hx : x ≠ 0) {ε : ℝ} (hε : 0 ≤ ε) : (stdGaussianMatrix κ ι).real {G | (Fintype.card κ : ℝ) * (1 + ε) * ∑ i, x i ^ 2 ≤ ∑ j, (∑ i, G j i * x i) ^ 2} ≤ (√((1 + ε) * rexp (-ε))) ^ Fintype.card κ`
 - `stdGaussianMatrix_real_sum_sq_mulVec_le_le`: `{x : ι → ℝ} (hx : x ≠ 0) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) : (stdGaussianMatrix κ ι).real {G | ∑ j, (∑ i, G j i * x i) ^ 2 ≤ (Fintype.card κ : ℝ) * (1 - ε) * ∑ i, x i ^ 2} ≤ (√((1 - ε) * rexp ε)) ^ Fintype.card κ`
 
+## `MechLib/RankIntervals.lean`: Ranks and top values with values in given intervals: brackets by products
+
+- `pi_above_ge`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (U : Finset (Fin n)) (hiU : i ∉ U) {A : Set ℝ} (hA : MeasurableSet A) {a b : ℝ} (hab : ∀ t ∈ A, a ≤ t ∧ t ≤ b) : ν (Ioi b) ^ U.card * ν (Iic a) ^ (n - 1 - U.card) * ν A ≤ Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ ∀ j, j ≠ i → (x i < x j ↔ j ∈ U)}`
+- `pi_above_le`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (U : Finset (Fin n)) (hiU : i ∉ U) {A : Set ℝ} (hA : MeasurableSet A) {a b : ℝ} (hab : ∀ t ∈ A, a ≤ t ∧ t ≤ b) : Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ ∀ j, j ≠ i → (x i < x j ↔ j ∈ U)} ≤ ν (Ioi a) ^ U.card * ν (Iic b) ^ (n - 1 - U.card) * ν A`
+- `pi_rankAbove_ge`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (r : ℕ) {A : Set ℝ} (hA : MeasurableSet A) {a b : ℝ} (hab : ∀ t ∈ A, a ≤ t ∧ t ≤ b) : (n - 1).choose r * (ν (Ioi b) ^ r * ν (Iic a) ^ (n - 1 - r) * ν A) ≤ Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ rankAbove x i = r}`
+- `pi_rankAbove_le`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (r : ℕ) {A : Set ℝ} (hA : MeasurableSet A) {a b : ℝ} (hab : ∀ t ∈ A, a ≤ t ∧ t ≤ b) : Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ rankAbove x i = r} ≤ (n - 1).choose r * (ν (Ioi a) ^ r * ν (Iic b) ^ (n - 1 - r) * ν A)`
+- `pi_top_box_eq`: `(ν : Measure ℝ) [SigmaFinite ν] (p : Fin k ↪ Fin n) (I : Fin k → Set ℝ) (J : Set ℝ) : Measure.pi (fun _ : Fin n => ν) {x | (∀ a, x (p a) ∈ I a) ∧ ∀ q, q ∉ range p → x q ∈ J} = (∏ a, ν (I a)) * ν J ^ (n - k)`
+- `pi_top_ge`: `(ν : Measure ℝ) [SigmaFinite ν] (p : Fin k ↪ Fin n) (I : Fin k → Set ℝ) {c : ℝ} (hc : ∀ a, ∀ t ∈ I a, c ≤ t) : (∏ a, ν (I a)) * ν (Iio c) ^ (n - k) ≤ Measure.pi (fun _ : Fin n => ν) {x | (∀ a, x (p a) ∈ I a) ∧ ∀ q, q ∉ range p → ∀ a, x q < x (p a)}`
+- `pi_top_le`: `(ν : Measure ℝ) [SigmaFinite ν] (p : Fin k ↪ Fin n) (I : Fin k → Set ℝ) (a₀ : Fin k) {d : ℝ} (hd : ∀ t ∈ I a₀, t ≤ d) : Measure.pi (fun _ : Fin n => ν) {x | (∀ a, x (p a) ∈ I a) ∧ ∀ q, q ∉ range p → ∀ a, x q < x (p a)} ≤ (∏ a, ν (I a)) * ν (Iio d) ^ (n - k)`
+
 ## `MechLib/ReLU.lean`: ReLU
 
 - `relu` (definition): `(x : ℝ) : ℝ`
@@ -680,6 +690,12 @@ heading, to `MechLib/INDEX.md`.
 - `sum_abs_softmax_sub_le`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : ∑ i ∈ s, |softmax s z' i - softmax s z i| ≤ Real.exp (2 * δ) - 1`
 - `abs_softmaxAverage_sub_le`: `{z' v' : ι → ℝ} {δ η V : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hv : ∀ j ∈ s, |v' j - v j| ≤ η) (hV : ∀ j ∈ s, |v j| ≤ V) : |∑ j ∈ s, softmax s z' j * v' j - ∑ j ∈ s, softmax s z j * v j| ≤ (Real.exp (2 * δ) - 1) * V + η`
 
+## `MechLib/SortedLaw.lean`: The law of the sorted values
+
+- `sorted_le_iff_le_card`: `(x : Fin n → ℝ) (k : Fin n) (t : ℝ) : sorted x k ≤ t ↔ k.val + 1 ≤ (univ.filter fun i => x i ≤ t).card`
+- `pi_sorted_le_eq`: `(ν : Measure ℝ) [SigmaFinite ν] (k : Fin n) (t : ℝ) : Measure.pi (fun _ : Fin n => ν) {x | sorted x k ≤ t} = ∑ j ∈ Finset.Ioc k.val n, n.choose j * (ν (Iic t) ^ j * ν (Ioi t) ^ (n - j))`
+- `stdGaussianPi_real_sorted_le_eq`: `(k : Fin n) (t : ℝ) : (Measure.pi fun _ : Fin n => gaussianReal 0 1).real {x | sorted x k ≤ t} = ∑ j ∈ Finset.Ioc k.val n, n.choose j * (normalCdf t ^ j * (1 - normalCdf t) ^ (n - j))`
+
 ## `MechLib/SortedValues.lean`: Sorted values move no more than the values
 
 - `sorted` (definition): `(x : Fin n → ℝ) : Fin n → ℝ`
@@ -689,6 +705,13 @@ heading, to `MechLib/INDEX.md`.
 - `le_card_le_sorted`: `(x : Fin n → ℝ) (k : Fin n) : k.val + 1 ≤ (univ.filter fun i => x i ≤ sorted x k).card`
 - `le_card_sorted_le`: `(x : Fin n → ℝ) (k : Fin n) : n - k.val ≤ (univ.filter fun i => sorted x k ≤ x i).card`
 - `abs_sorted_sub_le`: `{x y : Fin n → ℝ} {ε : ℝ} (h : ∀ i, |x i - y i| ≤ ε) (k : Fin n) : |sorted x k - sorted y k| ≤ ε`
+
+## `MechLib/StateSets.lean`: Sets of states through a stack of layers
+
+- `stack_mem_of_forall`: `{X : Type*} {f : ℕ → X → X} {S : ℕ → Set X} {m : ℕ} (hf : ∀ k < m, ∀ a ∈ S k, f k a ∈ S (k + 1)) {x : X} (hx : x ∈ S 0) : stack f m x ∈ S m`
+- `relu_affine_mem_Icc`: `{κ : Type*} {s : Finset κ} {W l u a : κ → ℝ} (c : ℝ) (hl : ∀ j ∈ s, l j ≤ a j) (hu : ∀ j ∈ s, a j ≤ u j) : relu (∑ j ∈ s, (max (W j) 0 * l j + min (W j) 0 * u j) + c) ≤ relu (∑ j ∈ s, W j * a j + c) ∧ relu (∑ j ∈ s, W j * a j + c) ≤ relu (∑ j ∈ s, (max (W j) 0 * u j + min (W j) 0 * l j) + c)`
+- `mul_le_relu_le_add`: `{l u z : ℝ} (hl : l ≤ z) (hu : z ≤ u) (hl0 : l < 0) (hu0 : 0 < u) : u / (u - l) * z ≤ relu z ∧ relu z ≤ u / (u - l) * z + -(u / (u - l) * l)`
+- `exists_relu_eq_zonotope`: `{l u z : ℝ} (hl : l ≤ z) (hu : z ≤ u) (hl0 : l < 0) (hu0 : 0 < u) : ∃ e : ℝ, |e| ≤ 1 ∧ relu z = u / (u - l) * z + -(u / (u - l) * l) / 2 + e * (-(u / (u - l) * l) / 2)`
 
 ## `MechLib/Symmetry.lean`: Symmetry and counting
 
@@ -700,6 +723,19 @@ heading, to `MechLib/INDEX.md`.
 - `card_filter_eq_sum_card_image`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P (f k x) ↔ P x) (R : Finset X) (hR : ∀ x, ∃! r, r ∈ R ∧ ∃ k, f k r = x) : (Finset.univ.filter P).card = ∑ r ∈ R.filter P, (Finset.univ.image fun k => f k r).card`
 - `sum_card_image_le_card_filter`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P x → P (f k x)) (R : Finset X) (hR : ∀ r ∈ R, ∀ r' ∈ R, ∀ k k', f k r = f k' r' → r = r') (hRP : ∀ r ∈ R, P r) : ∑ r ∈ R, (Finset.univ.image fun k => f k r).card ≤ (Finset.univ.filter P).card`
 - `card_image_eq_card_of_injective`: `(f : κ → X → X) (r : X) (h : Function.Injective fun k => f k r) : (Finset.univ.image fun k => f k r).card = Fintype.card κ`
+
+## `MechLib/ThresholdCounts.lean`: How many coordinates satisfy a condition: the binomial law
+
+- `setOf_forall_iff_mem_eq_pi`: `[DecidableEq ι] (P : α → Prop) (T : Finset ι) : {x : ι → α | ∀ i, P (x i) ↔ i ∈ T} = Set.pi univ (fun i => if i ∈ T then {a | P a} else {a | P a}ᶜ)`
+- `measurableSet_forall_iff_mem`: `[Countable ι] {P : α → Prop} (hP : MeasurableSet {a | P a}) (T : Finset ι) : MeasurableSet {x : ι → α | ∀ i, P (x i) ↔ i ∈ T}`
+- `pi_forall_iff_mem_eq`: `[SigmaFinite ν] (P : α → Prop) (T : Finset ι) : Measure.pi (fun _ : ι => ν) {x : ι → α | ∀ i, P (x i) ↔ i ∈ T} = ν {a | P a} ^ T.card * ν {a | P a}ᶜ ^ (Fintype.card ι - T.card)`
+- `setOf_card_filter_eq_biUnion`: `(P : α → Prop) [DecidablePred P] (k : ℕ) : {x : ι → α | (univ.filter fun i => P (x i)).card = k} = ⋃ T ∈ powersetCard k (univ : Finset ι), {x : ι → α | ∀ i, P (x i) ↔ i ∈ T}`
+- `measurableSet_card_filter_eq`: `{P : α → Prop} [DecidablePred P] (hP : MeasurableSet {a | P a}) (k : ℕ) : MeasurableSet {x : ι → α | (univ.filter fun i => P (x i)).card = k}`
+- `pi_card_filter_eq`: `[SigmaFinite ν] {P : α → Prop} [DecidablePred P] (hP : MeasurableSet {a | P a}) (k : ℕ) : Measure.pi (fun _ : ι => ν) {x : ι → α | (univ.filter fun i => P (x i)).card = k} = (Fintype.card ι).choose k * (ν {a | P a} ^ k * ν {a | P a}ᶜ ^ (Fintype.card ι - k))`
+- `pi_card_filter_le_eq`: `[SigmaFinite ν] {P : α → Prop} [DecidablePred P] (hP : MeasurableSet {a | P a}) (k : ℕ) : Measure.pi (fun _ : ι => ν) {x : ι → α | (univ.filter fun i => P (x i)).card ≤ k} = ∑ j ∈ range (k + 1), (Fintype.card ι).choose j * (ν {a | P a} ^ j * ν {a | P a}ᶜ ^ (Fintype.card ι - j))`
+- `pi_card_filter_lt_eq`: `(ν : Measure ℝ) [SigmaFinite ν] (t : ℝ) (k : ℕ) : Measure.pi (fun _ : ι => ν) {x : ι → ℝ | (univ.filter fun i => t < x i).card = k} = (Fintype.card ι).choose k * (ν (Ioi t) ^ k * ν (Iic t) ^ (Fintype.card ι - k))`
+- `gaussianReal_Ioi`: `(t : ℝ) : gaussianReal 0 1 (Ioi t) = ENNReal.ofReal (1 - normalCdf t)`
+- `stdGaussianPi_card_filter_lt_eq`: `(t : ℝ) (k : ℕ) : (Measure.pi fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | (univ.filter fun i => t < x i).card = k} = (Fintype.card ι).choose k * (ENNReal.ofReal (1 - normalCdf t) ^ k * ENNReal.ofReal (normalCdf t) ^ (Fintype.card ι - k))`
 
 ## `MechLib/TopValues.lean`: The top values and the ranks of exchangeable coordinates
 

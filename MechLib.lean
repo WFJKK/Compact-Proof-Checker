@@ -48,6 +48,10 @@ import MechLib.SortedValues
 import MechLib.CoordinateErrors
 import MechLib.DatasetLoss
 import MechLib.GaussianRadius
+import MechLib.ThresholdCounts
+import MechLib.SortedLaw
+import MechLib.RankIntervals
+import MechLib.StateSets
 
 /-!
 # MechLib
