@@ -33,6 +33,7 @@ import MechLib.Rotary
 import MechLib.Convolution
 import MechLib.Poincare
 import MechLib.RandomProjection
+import MechLib.Pinsker
 
 /-!
 # MechLib

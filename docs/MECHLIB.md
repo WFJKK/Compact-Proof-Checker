@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-419 declarations in 34 files.
+428 declarations in 35 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -410,6 +410,18 @@ heading, to `MechLib/INDEX.md`.
 - `measure_isTopTwo`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) {i j : Fin n} (hij : i ≠ j) : μ {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
 - `stdGaussianPi_tie_null`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | x i = x j} = 0`
 - `stdGaussianPi_isTopTwo`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
+
+## `MechLib/Pinsker.lean`: Pinsker's inequality for distributions on a finite set
+
+- `three_mul_sq_div_le_mul_log_add_one_sub`: `{x : ℝ} (hx : 0 ≤ x) : 3 * (x - 1) ^ 2 / (2 * (x + 2)) ≤ x * log x + 1 - x`
+- `three_mul_sq_div_le_mul_log`: `{p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q) (hpq : q = 0 → p = 0) : 3 / 2 * ((p - q) ^ 2 / (p + 2 * q)) ≤ p * log (p / q) - p + q`
+- `kl` (definition): `(s : Finset ι) (p q : ι → ℝ) : ℝ`
+- `tvDist` (definition): `(s : Finset ι) (p q : ι → ℝ) : ℝ`
+- `sq_sum_abs_sub_le_two_mul_kl`: `(hp : ∀ i ∈ s, 0 ≤ p i) (hq : ∀ i ∈ s, 0 ≤ q i) (hpq : ∀ i ∈ s, q i = 0 → p i = 0) (hp1 : ∑ i ∈ s, p i = 1) (hq1 : ∑ i ∈ s, q i = 1) : (∑ i ∈ s, |p i - q i|) ^ 2 ≤ 2 * kl s p q`
+- `two_mul_tvDist_sq_le_kl`: `(hp : ∀ i ∈ s, 0 ≤ p i) (hq : ∀ i ∈ s, 0 ≤ q i) (hpq : ∀ i ∈ s, q i = 0 → p i = 0) (hp1 : ∑ i ∈ s, p i = 1) (hq1 : ∑ i ∈ s, q i = 1) : 2 * tvDist s p q ^ 2 ≤ kl s p q`
+- `kl_nonneg`: `(hp : ∀ i ∈ s, 0 ≤ p i) (hq : ∀ i ∈ s, 0 ≤ q i) (hpq : ∀ i ∈ s, q i = 0 → p i = 0) (hp1 : ∑ i ∈ s, p i = 1) (hq1 : ∑ i ∈ s, q i = 1) : 0 ≤ kl s p q`
+- `abs_sum_sub_le_tvDist`: `{A : Finset ι} (hA : A ⊆ s) (h : ∑ i ∈ s, p i = ∑ i ∈ s, q i) : |∑ i ∈ A, p i - ∑ i ∈ A, q i| ≤ tvDist s p q`
+- `abs_sum_sub_le_sqrt_kl`: `{A : Finset ι} (hA : A ⊆ s) (hp : ∀ i ∈ s, 0 ≤ p i) (hq : ∀ i ∈ s, 0 ≤ q i) (hpq : ∀ i ∈ s, q i = 0 → p i = 0) (hp1 : ∑ i ∈ s, p i = 1) (hq1 : ∑ i ∈ s, q i = 1) : |∑ i ∈ A, p i - ∑ i ∈ A, q i| ≤ √(kl s p q / 2)`
 
 ## `MechLib/Poincare.lean`: The variance of a Lipschitz function of normal inputs (Poincaré)
 
