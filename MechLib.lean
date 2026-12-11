@@ -47,6 +47,7 @@ import MechLib.Layers
 import MechLib.SortedValues
 import MechLib.CoordinateErrors
 import MechLib.DatasetLoss
+import MechLib.GaussianRadius
 
 /-!
 # MechLib

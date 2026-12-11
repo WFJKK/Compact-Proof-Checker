@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-572 declarations in 48 files.
+586 declarations in 49 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -290,6 +290,23 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianPi_real_halfspace_mul_le_inter`: `{ι : Type*} [Fintype ι] {u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) (b : ℝ) {E : Set (ι → ℝ)} (hE : MeasurableSet E) (hmono : ∀ x ∈ E, ∀ t : ℝ, 0 ≤ t → x + t • u ∈ E) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b ≤ ∑ i, u i * x i} * (Measure.pi fun _ : ι => gaussianReal 0 1).real E ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real ({x | b ≤ ∑ i, u i * x i} ∩ E)`
 - `stdGaussianPi_real_prod_le_forall`: `{ι κ : Type*} [Fintype ι] (s : Finset κ) {w : κ → ι → ℝ} (b : κ → ℝ) (hw : ∀ j ∈ s, ∀ k ∈ s, 0 ≤ ∑ i, w j i * w k i) : ∏ j ∈ s, (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | b j ≤ ∑ i, w j i * x i} ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ s, b j ≤ ∑ i, w j i * x i}`
 - `stdGaussianPi_real_slab_mul_le_inter`: `{ι : Type*} [Fintype ι] {u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) (a : ℝ) (v : ι → ℝ) (c : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, u i * x i| ≤ a} * (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, v i * x i| ≤ c} ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real ({x | |∑ i, u i * x i| ≤ a} ∩ {x | |∑ i, v i * x i| ≤ c})`
+
+## `MechLib/GaussianRadius.lean`: The radius of a normal vector is independent of every cone
+
+- `measurable_sum_sq`: `: Measurable fun x : ι → ℝ => ∑ i, x i ^ 2`
+- `sum_sq_smul`: `(c : ℝ) (x : ι → ℝ) : ∑ i, (c • x) i ^ 2 = c ^ 2 * ∑ i, x i ^ 2`
+- `cone_inter_sum_sq_le_eq_smul`: `{C : Set (ι → ℝ)} (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) {r : ℝ} (hr : 0 < r) : C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ r ^ 2} = r • (C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1})`
+- `volume_cone_inter_sum_sq_le`: `[Nonempty ι] {C : Set (ι → ℝ)} (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) (t : ℝ) : volume (C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ t}) = ENNReal.ofReal (√t) ^ Fintype.card ι * volume (C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1})`
+- `volume_sum_sq_le_one_ne_zero`: `[Nonempty ι] : volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1} ≠ 0`
+- `volume_sum_sq_le_one_ne_top`: `[Nonempty ι] : volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1} ≠ ∞`
+- `volume_mul_setLIntegral_cone`: `[Nonempty ι] {C : Set (ι → ℝ)} (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) {h : ℝ → ℝ≥0∞} (hh : Measurable h) : volume {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1} * ∫⁻ x in C, h (∑ i, x i ^ 2) = volume (C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ 1}) * ∫⁻ x : ι → ℝ, h (∑ i, x i ^ 2)`
+- `prod_gaussianPDF_eq`: `(x : ι → ℝ) : ∏ i, gaussianPDF 0 1 (x i) = ENNReal.ofReal ((√(2 * Real.pi))⁻¹ ^ Fintype.card ι * Real.exp (-(∑ i, x i ^ 2) / 2))`
+- `setLIntegral_cone_comp_sum_sq`: `[Nonempty ι] {C : Set (ι → ℝ)} (hCm : MeasurableSet C) (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) {g : ℝ → ℝ≥0∞} (hg : Measurable g) : ∫⁻ x in C, g (∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = (Measure.pi fun _ : ι => gaussianReal 0 1) C * ∫⁻ x, g (∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `measure_cone_inter_sum_sq_le`: `[Nonempty ι] {C : Set (ι → ℝ)} (hCm : MeasurableSet C) (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) (t : ℝ) : (Measure.pi fun _ : ι => gaussianReal 0 1) (C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 ≤ t}) = (Measure.pi fun _ : ι => gaussianReal 0 1) C * (Measure.pi fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | ∑ i, x i ^ 2 ≤ t}`
+- `lintegral_sum_sq_stdGaussianPi`: `: ∫⁻ x, ENNReal.ofReal (∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = Fintype.card ι`
+- `setLIntegral_cone_sum_sq`: `[Nonempty ι] {C : Set (ι → ℝ)} (hCm : MeasurableSet C) (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) : ∫⁻ x in C, ENNReal.ofReal (∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = Fintype.card ι * (Measure.pi fun _ : ι => gaussianReal 0 1) C`
+- `setLIntegral_le_of_le_comp_sum_sq`: `[Nonempty ι] {C : Set (ι → ℝ)} (hCm : MeasurableSet C) (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) {g : ℝ → ℝ≥0∞} (hg : Measurable g) {f : (ι → ℝ) → ℝ≥0∞} (hf : ∀ x ∈ C, f x ≤ g (∑ i, x i ^ 2)) : ∫⁻ x in C, f x ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1) C * ∫⁻ x, g (∑ i, x i ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `setLIntegral_le_mul_card_mul`: `[Nonempty ι] {C : Set (ι → ℝ)} (hCm : MeasurableSet C) (hC : ∀ x ∈ C, ∀ c : ℝ, 0 < c → c • x ∈ C) {K : ℝ} (hK : 0 ≤ K) {f : (ι → ℝ) → ℝ≥0∞} (hf : ∀ x ∈ C, f x ≤ ENNReal.ofReal (K * ∑ i, x i ^ 2)) : ∫⁻ x in C, f x ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ ENNReal.ofReal K * (Fintype.card ι * (Measure.pi fun _ : ι => gaussianReal 0 1) C)`
 
 ## `MechLib/GaussianSlabs.lean`: Thin slabs and near ties under normal inputs
 
