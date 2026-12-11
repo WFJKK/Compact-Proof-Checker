@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-551 declarations in 46 files.
+572 declarations in 48 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -138,6 +138,24 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `abs_conv1_le`: `{M : ℝ} (hx : ∀ t, |x t| ≤ M) (i : ℤ) : |conv1 s w x i| ≤ (∑ j ∈ s, |w j|) * M`
 - `sum_sq_conv1_le`: `(I T : Finset ℤ) (hx : ∀ t ∉ T, x t = 0) : ∑ i ∈ I, conv1 s w x i ^ 2 ≤ (∑ j ∈ s, |w j|) ^ 2 * ∑ t ∈ T, x t ^ 2`
 
+## `MechLib/CoordinateErrors.lean`: Errors through a stack of layers, coordinate by coordinate
+
+- `errorVec` (definition): `(M : ℕ → ι → ι → ℝ) (ε : ℕ → ι → ℝ) : ℕ → ι → ℝ | 0 => fun _ => 0 | k + 1 => fun i => ∑ j, M k i j * errorVec M ε k j + ε k i`
+- `errorVec_zero`: `(M : ℕ → ι → ι → ℝ) (ε : ℕ → ι → ℝ) (i : ι) : errorVec M ε 0 i = 0`
+- `errorVec_succ`: `(M : ℕ → ι → ι → ℝ) (ε : ℕ → ι → ℝ) (k : ℕ) (i : ι) : errorVec M ε (k + 1) i = ∑ j, M k i j * errorVec M ε k j + ε k i`
+- `errorVec_nonneg`: `{M : ℕ → ι → ι → ℝ} {ε : ℕ → ι → ℝ} (hM : ∀ k i j, 0 ≤ M k i j) (hε : ∀ k i, 0 ≤ ε k i) (m : ℕ) (i : ι) : 0 ≤ errorVec M ε m i`
+- `errorVec_mono`: `{M : ℕ → ι → ι → ℝ} {ε ε' : ℕ → ι → ℝ} (hM : ∀ k i j, 0 ≤ M k i j) (h : ∀ k i, ε k i ≤ ε' k i) (m : ℕ) (i : ι) : errorVec M ε m i ≤ errorVec M ε' m i`
+- `abs_stack_sub_le_of_along`: `{f g : ℕ → (ι → ℝ) → ι → ℝ} {M : ℕ → ι → ι → ℝ} {ε : ℕ → ι → ℝ} {m : ℕ} (x : ι → ℝ) (hM : ∀ k < m, ∀ i j, 0 ≤ M k i j) (hf : ∀ k < m, ∀ i, |f k (stack f k x) i - f k (stack g k x) i| ≤ ∑ j, M k i j * |stack f k x j - stack g k x j|) (hg : ∀ k < m, ∀ i, |f k (stack g k x) i - g k (stack g k x) i| ≤ ε k i) (i : ι) : |stack f m x i - stack g m x i| ≤ errorVec M ε m i`
+- `abs_stack_sub_le`: `{f g : ℕ → (ι → ℝ) → ι → ℝ} {M : ℕ → ι → ι → ℝ} {ε : ℕ → ι → ℝ} (hM : ∀ k i j, 0 ≤ M k i j) (hf : ∀ k a b i, |f k a i - f k b i| ≤ ∑ j, M k i j * |a j - b j|) (hg : ∀ k a i, |f k a i - g k a i| ≤ ε k i) (m : ℕ) (x : ι → ℝ) (i : ι) : |stack f m x i - stack g m x i| ≤ errorVec M ε m i`
+- `abs_sum_mul_sub_sum_mul_le`: `{κ : Type*} [Fintype κ] (w a b : κ → ℝ) : |∑ j, w j * a j - ∑ j, w j * b j| ≤ ∑ j, |w j| * |a j - b j|`
+- `abs_relu_affine_sub_le`: `{κ : Type*} [Fintype κ] (W : ι → κ → ℝ) (c : ι → ℝ) (a b : κ → ℝ) (i : ι) : |relu (∑ j, W i j * a j + c i) - relu (∑ j, W i j * b j + c i)| ≤ ∑ j, |W i j| * |a j - b j|`
+- `abs_relu_step_sub_le`: `{κ : Type*} [Fintype κ] (W : ι → ι → ℝ) (U : ι → κ → ℝ) (c : ι → ℝ) (a b : ι → ℝ) (t t' : κ → ℝ) (i : ι) : |relu (∑ j, W i j * a j + ∑ p, U i p * t p + c i) - relu (∑ j, W i j * b j + ∑ p, U i p * t' p + c i)| ≤ ∑ j, |W i j| * |a j - b j| + ∑ p, |U i p| * |t p - t' p|`
+- `abs_rnn_sub_le`: `{κ : Type*} [Fintype κ] (W : ι → ι → ℝ) (U : ι → κ → ℝ) (c : ι → ℝ) (x x' : ℕ → κ → ℝ) (h₀ : ι → ℝ) (m : ℕ) (i : ι) : |stack (fun k a i => relu (∑ j, W i j * a j + ∑ p, U i p * x k p + c i)) m h₀ i - stack (fun k a i => relu (∑ j, W i j * a j + ∑ p, U i p * x' k p + c i)) m h₀ i| ≤ errorVec (fun _ i j => |W i j|) (fun k i => ∑ p, |U i p| * |x k p - x' k p|) m i`
+- `abs_rnn_scalar_sub_le`: `(W : ι → ι → ℝ) (u c : ι → ℝ) (x x' : ℕ → ℝ) (h₀ : ι → ℝ) (m : ℕ) (i : ι) : |stack (fun k a i => relu (∑ j, W i j * a j + u i * x k + c i)) m h₀ i - stack (fun k a i => relu (∑ j, W i j * a j + u i * x' k + c i)) m h₀ i| ≤ errorVec (fun _ i j => |W i j|) (fun k i => |u i| * |x k - x' k|) m i`
+- `abs_readout_sub_le`: `(v a b e : ι → ℝ) (h : ∀ i, |a i - b i| ≤ e i) : |∑ i, v i * a i - ∑ i, v i * b i| ≤ ∑ i, |v i| * e i`
+- `errorStack_nonneg`: `{L ε : ℕ → ℝ} (hL : ∀ k, 0 ≤ L k) (hε : ∀ k, 0 ≤ ε k) (m : ℕ) : 0 ≤ errorStack L ε m`
+- `errorVec_le_errorStack`: `{M : ℕ → ι → ι → ℝ} {ε : ℕ → ι → ℝ} {L η : ℕ → ℝ} (hM : ∀ k i j, 0 ≤ M k i j) (hL : ∀ k i, ∑ j, M k i j ≤ L k) (hε : ∀ k i, ε k i ≤ η k) (hL0 : ∀ k, 0 ≤ L k) (hη0 : ∀ k, 0 ≤ η k) (m : ℕ) (i : ι) : errorVec M ε m i ≤ errorStack L η m`
+
 ## `MechLib/CrossEntropy.lean`: Cross-entropy: bounds from the logits
 
 - `crossEntropy` (definition): `(s : Finset ι) (z : ι → ℝ) (y : ι) : ℝ`
@@ -157,6 +175,15 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `kl_softmax_le`: `(hs : s.Nonempty) {δ : ℝ} (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : kl s (softmax s z) (softmax s z') ≤ 2 * δ`
 - `crossEntropy_mul_le`: `(hy : y ∈ s) (h : ∀ j ∈ s, z j ≤ z y) {c : ℝ} (hc : 1 ≤ c) : crossEntropy s (fun j => c * z j) y ≤ crossEntropy s z y`
 - `sum_crossEntropy_eq_neg_log_prod`: `{τ : Type*} (T : Finset τ) (zs : τ → ι → ℝ) (ys : τ → ι) (hy : ∀ t ∈ T, ys t ∈ s) : ∑ t ∈ T, crossEntropy s (zs t) (ys t) = -Real.log (∏ t ∈ T, softmax s (zs t) (ys t))`
+
+## `MechLib/DatasetLoss.lean`: Loss and accuracy on a finite set of examples
+
+- `card_filter_mul_le_sum`: `(D : Finset δ) (L : δ → ℝ) (hL : ∀ d ∈ D, 0 ≤ L d) (t : ℝ) : ((D.filter fun d => t ≤ L d).card : ℝ) * t ≤ ∑ d ∈ D, L d`
+- `card_mul_log_two_le_sum_crossEntropy`: `(D : Finset δ) (s : Finset ι) (z : δ → ι → ℝ) (y : δ → ι) (hy : ∀ d ∈ D, y d ∈ s) (wrong : δ → Prop) [DecidablePred wrong] (hw : ∀ d ∈ D, wrong d → ∃ j ∈ s, j ≠ y d ∧ z d (y d) ≤ z d j) : ((D.filter wrong).card : ℝ) * Real.log 2 ≤ ∑ d ∈ D, crossEntropy s (z d) (y d)`
+- `abs_sum_crossEntropy_sub_le`: `(D : Finset δ) (s : Finset ι) (z z' : δ → ι → ℝ) (y : δ → ι) (hy : ∀ d ∈ D, y d ∈ s) (e : δ → ℝ) (hz : ∀ d ∈ D, ∀ j ∈ s, |z' d j - z d j| ≤ e d) : |∑ d ∈ D, crossEntropy s (z' d) (y d) - ∑ d ∈ D, crossEntropy s (z d) (y d)| ≤ 2 * ∑ d ∈ D, e d`
+- `sum_le_sum_card_mul_of_cells`: `{γ : Type*} [DecidableEq γ] (D : Finset δ) (C : Finset γ) (cell : δ → γ) (hC : ∀ d ∈ D, cell d ∈ C) (L : δ → ℝ) (B : γ → ℝ) (hB : ∀ d ∈ D, L d ≤ B (cell d)) : ∑ d ∈ D, L d ≤ ∑ c ∈ C, ((D.filter fun d => cell d = c).card : ℝ) * B c`
+- `crossEntropy_const`: `(s : Finset ι) (c : ℝ) {y : ι} (hy : y ∈ s) : crossEntropy s (fun _ => c) y = Real.log s.card`
+- `sum_mul_log_le_sum_crossEntropy`: `{γ : Type*} [DecidableEq γ] [DecidableEq ι] (D : Finset δ) (s : Finset ι) (φ : δ → γ) (y : δ → ι) (hy : ∀ d ∈ D, y d ∈ s) (z : γ → ι → ℝ) : ∑ g ∈ D.image φ, ∑ v ∈ s, ((D.filter fun d => φ d = g ∧ y d = v).card : ℝ) * Real.log ((D.filter fun d => φ d = g).card / (D.filter fun d => φ d = g ∧ y d = v).card) ≤ ∑ d ∈ D, crossEntropy s (z (φ d)) (y d)`
 
 ## `MechLib/Events.lean`: Probabilities of events, bounded through pieces
 

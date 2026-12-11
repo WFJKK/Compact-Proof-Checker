@@ -45,6 +45,8 @@ import MechLib.MarginLoss
 import MechLib.Sequential
 import MechLib.Layers
 import MechLib.SortedValues
+import MechLib.CoordinateErrors
+import MechLib.DatasetLoss
 
 /-!
 # MechLib
