@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-517 declarations in 41 files.
+535 declarations in 44 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -116,6 +116,17 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianPi_real_le_sub_integral_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | t ≤ f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1)} ≤ rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
 - `stdGaussianPi_real_sub_integral_le_neg_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ -t} ≤ rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
 - `stdGaussianPi_real_le_abs_sub_integral_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 < L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | t ≤ |f x - ∫ y, f y ∂(Measure.pi fun _ : ι => gaussianReal 0 1)|} ≤ 2 * rexp (-(2 * t ^ 2 / (π ^ 2 * L ^ 2)))`
+
+## `MechLib/ConeBounds.lean`: Bounds on a cone from its rays
+
+- `sum_mul_sum_eq_sum_mul`: `(s : Finset κ) (t : Finset ν) (a : κ → ℝ) (g : κ → ν → ℝ) (w : ν → ℝ) : ∑ k ∈ t, w k * ∑ i ∈ s, a i * g i k = ∑ i ∈ s, a i * ∑ k ∈ t, w k * g i k`
+- `relu_sum_le`: `(s : Finset κ) (a u : κ → ℝ) (ha : ∀ i ∈ s, 0 ≤ a i) : relu (∑ i ∈ s, a i * u i) ≤ ∑ i ∈ s, a i * relu (u i)`
+- `relu_le_sum_of_le_sum`: `{s : Finset κ} {a U : κ → ℝ} {z : ℝ} (ha : ∀ i ∈ s, 0 ≤ a i) (hz : z ≤ ∑ i ∈ s, a i * U i) : relu z ≤ ∑ i ∈ s, a i * relu (U i)`
+- `sum_le_relu_of_sum_le`: `{s : Finset κ} {a L : κ → ℝ} {z : ℝ} (hz : ∑ i ∈ s, a i * L i ≤ z) : ∑ i ∈ s, a i * L i ≤ relu z`
+- `sum_mul_le_relu_of_sum_le`: `{s : Finset κ} {a L : κ → ℝ} {z t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) (hz : ∑ i ∈ s, a i * L i ≤ z) : ∑ i ∈ s, a i * (t * L i) ≤ relu z`
+- `sum_mul_le_sum_of_bounds`: `(s : Finset κ) (t : Finset ν) {a : κ → ℝ} (w u : ν → ℝ) {L U : ν → κ → ℝ} (hl : ∀ j ∈ t, ∑ i ∈ s, a i * L j i ≤ u j) (hu : ∀ j ∈ t, u j ≤ ∑ i ∈ s, a i * U j i) : ∑ j ∈ t, w j * u j ≤ ∑ i ∈ s, a i * ∑ j ∈ t, (max (w j) 0 * U j i + min (w j) 0 * L j i)`
+- `sum_of_bounds_le_sum_mul`: `(s : Finset κ) (t : Finset ν) {a : κ → ℝ} (w u : ν → ℝ) {L U : ν → κ → ℝ} (hl : ∀ j ∈ t, ∑ i ∈ s, a i * L j i ≤ u j) (hu : ∀ j ∈ t, u j ≤ ∑ i ∈ s, a i * U j i) : ∑ i ∈ s, a i * ∑ j ∈ t, (max (w j) 0 * L j i + min (w j) 0 * U j i) ≤ ∑ j ∈ t, w j * u j`
+- `pos_of_sum_mul_le`: `{s : Finset κ} {a M : κ → ℝ} {m : ℝ} (ha : ∀ i ∈ s, 0 ≤ a i) (hM : ∀ i ∈ s, 0 < M i) {k : κ} (hk : k ∈ s) (hak : 0 < a k) (h : ∑ i ∈ s, a i * M i ≤ m) : 0 < m`
 
 ## `MechLib/Convexity.lean`: Convex functions on ranges and boxes
 
@@ -313,6 +324,15 @@ heading, to `MechLib/INDEX.md`.
 
 - `exists_mem_ne_zero_apply_eq_zero`: `{K V W : Type*} [Field K] [AddCommGroup V] [Module K V] [AddCommGroup W] [Module K W] (B : V →ₗ[K] W) (U : Submodule K V) [FiniteDimensional K U] [FiniteDimensional K (LinearMap.range B)] (h : finrank K (LinearMap.range B) < finrank K U) : ∃ x ∈ U, x ≠ 0 ∧ B x = 0`
 - `exists_le_norm_sub_apply`: `{E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F] (A B : E →ₗ[ℝ] F) (U : Submodule ℝ E) [FiniteDimensional ℝ U] [FiniteDimensional ℝ (LinearMap.range B)] {σ : ℝ} (hU : ∀ x ∈ U, σ * ‖x‖ ≤ ‖A x‖) (hrank : finrank ℝ (LinearMap.range B) < finrank ℝ U) : ∃ x : E, x ≠ 0 ∧ σ * ‖x‖ ≤ ‖(A - B) x‖`
+
+## `MechLib/MarginLoss.lean`: The expected loss over regions, and under normal inputs from linear margins
+
+- `lintegral_le_sum_mul_of_le_on`: `{α κ : Type*} [MeasurableSpace α] {μ : Measure α} (s : Finset κ) {S : κ → Set α} {L : α → ℝ≥0∞} {c : κ → ℝ≥0∞} (hS : ∀ k ∈ s, MeasurableSet (S k)) (hcover : ∀ x, ∃ k ∈ s, x ∈ S k) (hL : ∀ k ∈ s, ∀ x ∈ S k, L x ≤ c k) : ∫⁻ x, L x ∂μ ≤ ∑ k ∈ s, c k * μ (S k)`
+- `crossEntropy_le_sum_exp`: `[DecidableEq ι] (hy : y ∈ s) : crossEntropy s z y ≤ ∑ j ∈ s.erase y, Real.exp (z j - z y)`
+- `gaussianPDFReal_le_inv_sqrt`: `(v : ℝ≥0) (x : ℝ) : gaussianPDFReal 0 v x ≤ (√(2 * π * v))⁻¹`
+- `setLIntegral_exp_neg_Ici_gaussianReal_le`: `{v : ℝ≥0} (hv : v ≠ 0) : ∫⁻ t in Ici (0 : ℝ), ENNReal.ofReal (Real.exp (-t)) ∂gaussianReal 0 v ≤ ENNReal.ofReal (√(2 * π * v))⁻¹`
+- `setLIntegral_exp_neg_sum_mul_le`: `[Fintype ι] {w : ι → ℝ} (hw : w ≠ 0) : ∫⁻ x in {x : ι → ℝ | 0 ≤ ∑ i, w i * x i}, ENNReal.ofReal (Real.exp (-∑ i, w i * x i)) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ ENNReal.ofReal (√(2 * π * ∑ i, w i ^ 2))⁻¹`
+- `setLIntegral_crossEntropy_le_of_margin_ge_sum_mul`: `[DecidableEq ι] {κ : Type*} [Fintype κ] {Z : (κ → ℝ) → ι → ℝ} (hy : y ∈ s) {S : Set (κ → ℝ)} (hS : MeasurableSet S) {w : ι → κ → ℝ} (hw : ∀ j ∈ s.erase y, w j ≠ 0) (hpos : ∀ j ∈ s.erase y, ∀ x ∈ S, 0 ≤ ∑ i, w j i * x i) (hmargin : ∀ j ∈ s.erase y, ∀ x ∈ S, ∑ i, w j i * x i ≤ Z x y - Z x j) : ∫⁻ x in S, ENNReal.ofReal (crossEntropy s (Z x) y) ∂(Measure.pi fun _ : κ => gaussianReal 0 1) ≤ ∑ j ∈ s.erase y, ENNReal.ofReal (√(2 * π * ∑ i, w j i ^ 2))⁻¹`
 
 ## `MechLib/Margins.lean`: Margins: when the largest output stays the largest
 
@@ -539,6 +559,13 @@ heading, to `MechLib/INDEX.md`.
 - `spread_mul`: `{R : Type*} (t : Finset K) (A : R → K → ℝ) (B : K → J → ℝ) (D : K → ℝ) {E : ℝ} (hD : ∀ k ∈ t, ∀ i j, B k i - B k j ≤ D k) (hE : ∀ r, ∑ k ∈ t, |A r k| * D k ≤ E) (r : R) (i j : J) : ∑ k ∈ t, A r k * B k i - ∑ k ∈ t, A r k * B k j ≤ E`
 - `spread_add`: `{u v : J → ℝ} {D E : ℝ} (hu : ∀ i j, u i - u j ≤ D) (hv : ∀ i j, v i - v j ≤ E) (i j : J) : (u i + v i) - (u j + v j) ≤ D + E`
 - `spread_smul`: `{u : J → ℝ} {D : ℝ} (hu : ∀ i j, u i - u j ≤ D) (c : ℝ) (i j : J) : c * u i - c * u j ≤ |c| * D`
+
+## `MechLib/Sequential.lean`: Steps with a chance each, on independent inputs
+
+- `prefixOf` (definition): `{n : ℕ} (x : Fin n → α) (t : ℕ) (ht : t ≤ n) : Fin t → α`
+- `Steps` (definition): `(G : (t : ℕ) → (Fin t → α) → α → Prop) (n : ℕ) : Set (Fin n → α)`
+- `measurableSet_steps`: `{G : (t : ℕ) → (Fin t → α) → α → Prop} (hG : ∀ t, MeasurableSet {z : (Fin t → α) × α | G t z.1 z.2}) (n : ℕ) : MeasurableSet (Steps G n)`
+- `prod_le_pi_steps`: `(ν : Measure α) [IsProbabilityMeasure ν] {G : (t : ℕ) → (Fin t → α) → α → Prop} (hG : ∀ t, MeasurableSet {z : (Fin t → α) × α | G t z.1 z.2}) (p : ℕ → ℝ≥0∞) (hp : ∀ t (y : Fin t → α), y ∈ Steps G t → p t ≤ ν {a | G t y a}) (n : ℕ) : ∏ t ∈ range n, p t ≤ Measure.pi (fun _ : Fin n => ν) (Steps G n)`
 
 ## `MechLib/SimplicialCones.lean`: Probabilities of cones in three dimensions, from their rays
 

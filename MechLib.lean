@@ -40,6 +40,9 @@ import MechLib.IndependentCoordinates
 import MechLib.TopValues
 import MechLib.Quadrature
 import MechLib.CrossEntropy
+import MechLib.ConeBounds
+import MechLib.MarginLoss
+import MechLib.Sequential
 
 /-!
 # MechLib
