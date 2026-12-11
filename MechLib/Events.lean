@@ -26,6 +26,12 @@ For any measure: what a proof about the probability of an event can say from pie
 * Exchangeable coordinates without ties: when a probability measure on `Fin n → ℝ` is unchanged by
   every permutation of the coordinates and ties have probability zero, each of the `n!` orderings
   has probability `1 / n!` (`measure_strictMono_comp_perm`).
+* Probability by symmetry: if finitely many measurable maps keep the measure and an event, and a
+  set `D` is a fundamental domain for them (the sets `{x | f k x ∈ D}` are disjoint and cover
+  all inputs but a null set), the event has the number of maps times its probability on `D`
+  (`measure_eq_card_mul_measure_inter`). For exchangeable coordinates without ties and an event
+  that does not depend on the order of the coordinates, it is `n!` times the probability of its
+  part with increasing coordinates (`measure_eq_factorial_mul_measure_inter_strictMono`).
 -/
 
 namespace MechLib
@@ -206,5 +212,82 @@ theorem measure_strictMono_comp_perm {μ : Measure (Fin n → ℝ)} [IsProbabili
   exact ENNReal.eq_inv_of_mul_eq_one_left (by rw [mul_comm]; exact hunion)
 
 end Orderings
+
+section BySymmetry
+
+variable {n : ℕ}
+
+/-- Probability by symmetry. Let `f k` (`k : κ`, finitely many) be measurable maps that keep the
+measure (`μ.map (f k) = μ`) and the set `S` (`f k x ∈ S ↔ x ∈ S`). If the sets `{x | f k x ∈ D}`
+are pairwise disjoint and cover all inputs but a null set (`D` is a fundamental domain), then
+`μ S = (number of maps) * μ (S ∩ D)`: it is enough to know the event on `D`. -/
+theorem measure_eq_card_mul_measure_inter {κ α : Type*} [Fintype κ] [MeasurableSpace α]
+    {μ : Measure α} {f : κ → α → α} (hf : ∀ k, Measurable (f k)) (hμ : ∀ k, μ.map (f k) = μ)
+    {S D : Set α} (hSm : MeasurableSet S) (hDm : MeasurableSet D)
+    (hS : ∀ k x, f k x ∈ S ↔ x ∈ S)
+    (hdisj : Pairwise fun k l => Disjoint (f k ⁻¹' D) (f l ⁻¹' D))
+    (hcover : μ (⋃ k, f k ⁻¹' D)ᶜ = 0) :
+    μ S = Fintype.card κ * μ (S ∩ D) := by
+  have hpre : ∀ k, S ∩ f k ⁻¹' D = f k ⁻¹' (S ∩ D) := by
+    intro k
+    ext x
+    simp only [mem_inter_iff, mem_preimage, hS k x]
+  have hpiece : ∀ k, μ (S ∩ f k ⁻¹' D) = μ (S ∩ D) := by
+    intro k
+    rw [hpre k, ← Measure.map_apply (hf k) (hSm.inter hDm), hμ k]
+  have hm : ∀ k, MeasurableSet (S ∩ f k ⁻¹' D) := fun k => hSm.inter (hf k hDm)
+  have hd : Pairwise (Function.onFun Disjoint fun k => S ∩ f k ⁻¹' D) := by
+    intro k l hkl
+    exact Disjoint.mono inter_subset_right inter_subset_right (hdisj hkl)
+  calc μ S = μ (S ∩ ⋃ k, f k ⁻¹' D) := (measure_inter_conull hcover).symm
+    _ = μ (⋃ k, S ∩ f k ⁻¹' D) := by rw [inter_iUnion]
+    _ = ∑ k, μ (S ∩ f k ⁻¹' D) := by rw [measure_iUnion hd hm, tsum_fintype]
+    _ = Fintype.card κ * μ (S ∩ D) := by
+        rw [Finset.sum_congr rfl fun k _ => hpiece k, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+
+/-- Sorted inputs are enough. If a measure on `Fin n → ℝ` is unchanged by every permutation of the
+coordinates and ties have probability zero, a measurable event `S` that does not depend on the
+order of the coordinates (`x ∘ σ ∈ S ↔ x ∈ S`) has `n!` times the probability of its part where the
+coordinates increase: `μ S = n! * μ (S ∩ {x | StrictMono x})`. -/
+theorem measure_eq_factorial_mul_measure_inter_strictMono {μ : Measure (Fin n → ℝ)}
+    (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ)
+    (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) {S : Set (Fin n → ℝ)}
+    (hSm : MeasurableSet S) (hS : ∀ (σ : Equiv.Perm (Fin n)) x, x ∘ σ ∈ S ↔ x ∈ S) :
+    μ S = n.factorial * μ (S ∩ {x | StrictMono x}) := by
+  have hcomp : ∀ σ : Equiv.Perm (Fin n), Measurable (fun x : Fin n → ℝ => x ∘ σ) := fun σ =>
+    measurable_pi_iff.2 fun i => measurable_pi_apply (σ i)
+  have hD : MeasurableSet {x : Fin n → ℝ | StrictMono x} := by
+    have e : {x : Fin n → ℝ | StrictMono x} =
+        ⋂ i : Fin n, ⋂ j : Fin n, {x : Fin n → ℝ | i < j → x i < x j} := by
+      ext x; simp [StrictMono]
+    rw [e]
+    refine MeasurableSet.iInter fun i => MeasurableSet.iInter fun j => ?_
+    by_cases h : i < j
+    · simp only [h, true_implies]
+      exact measurableSet_lt (measurable_pi_apply _) (measurable_pi_apply _)
+    · simp [h]
+  have h := measure_eq_card_mul_measure_inter (κ := Equiv.Perm (Fin n)) (f := fun σ x => x ∘ σ)
+    hcomp hperm hSm hD hS ?_ ?_
+  · rw [h, Fintype.card_perm, Fintype.card_fin]
+  · intro σ τ hne
+    refine Set.disjoint_left.2 fun x hx hx' => hne ?_
+    exact (eq_sort_of_strictMono hx).trans (eq_sort_of_strictMono hx').symm
+  · have hsub : (⋃ σ : Equiv.Perm (Fin n), (fun x : Fin n → ℝ => x ∘ σ) ⁻¹' {x | StrictMono x})ᶜ ⊆
+        ⋃ i : Fin n, ⋃ j : Fin n, ⋃ (_ : i ≠ j), {x : Fin n → ℝ | x i = x j} := by
+      intro x hx
+      by_contra hno
+      apply hx
+      have hinj : Function.Injective x := by
+        intro i j hij
+        by_contra hne
+        exact hno (mem_iUnion.2 ⟨i, mem_iUnion.2 ⟨j, mem_iUnion.2 ⟨hne, hij⟩⟩⟩)
+      exact mem_iUnion.2 ⟨Tuple.sort x, (Tuple.monotone_sort x).strictMono_of_injective
+        (hinj.comp (Tuple.sort x).injective)⟩
+    refine measure_mono_null hsub ?_
+    exact measure_iUnion_null fun i => measure_iUnion_null fun j => measure_iUnion_null fun h =>
+      hties i j h
+
+end BySymmetry
 
 end MechLib

@@ -1,5 +1,7 @@
 import MechLib.GaussianLinear
 import MechLib.Homogeneous
+import MechLib.ChiSquare
+import MechLib.Boxes
 import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import Mathlib.Analysis.SpecialFunctions.PolarCoord
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
@@ -27,6 +29,19 @@ Inputs `x : ι → ℝ` of independent standard normal numbers (`Measure.pi` of 
 A bias-free ReLU network is positively homogeneous, so the inputs it gets right form a cone
 (`MechLib.Homogeneous`); pieces of such a cone cut out by at most three half-spaces through the
 origin have these exact probabilities.
+
+* A cone's probability is its share of the ball: for a measurable cone `C`,
+  `P(x ∈ C) = vol (C ∩ B) / vol B` with `B` the unit ball (`stdGaussianPi_cone_eq_volume_div`).
+* Splitting by a hyperplane through the origin: `P(S) = P(S ∩ {0 < ⟨w, x⟩}) + P(S ∩ {⟨w, x⟩ < 0})`
+  (`stdGaussianPi_split`, `stdGaussianPi_real_split`). A cone cut by any number of half-spaces, of
+  which all but three are combinations of those three with coefficients `≥ 0`
+  (`MechLib.forall_pos_iff_of_comb`), has the probability of the three
+  (`stdGaussianPi_real_forall_pos_of_three`). In three dimensions every polyhedral cone splits by
+  planes through the origin into such pieces.
+* Two ReLU units (the arc-cosine kernel): with `θ` the angle between `u` and `v`,
+  `E[ReLU⟨u, x⟩ ReLU⟨v, x⟩] = ‖u‖ ‖v‖ (sin θ + (π - θ) cos θ) / (2π)`
+  (`integral_relu_mul_relu_stdGaussianPi`; in the plane, `integral_relu_mul_relu_prod`): the
+  exact covariances of a ReLU layer's units.
 -/
 
 namespace MechLib
@@ -565,5 +580,617 @@ theorem stdGaussianPi_real_three {u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠
   linarith
 
 end Three
+
+section Kernel
+
+/-- On `(-π, π)`, for `0 ≤ α ≤ π`: `cos θ > 0` and `cos (θ - α) > 0` exactly when
+`α - π/2 < θ < π/2`. -/
+private theorem cos_pos_and_cos_sub_pos_iff {α θ : ℝ} (h0 : 0 ≤ α) (hπ : α ≤ π)
+    (hθ : θ ∈ Ioo (-π) π) :
+    (0 < cos θ ∧ 0 < cos (θ - α)) ↔ θ ∈ Ioo (α - π / 2) (π / 2) := by
+  obtain ⟨hθ1, hθ2⟩ := hθ
+  constructor
+  · rintro ⟨hc1, hc2⟩
+    have hup : θ < π / 2 := by
+      by_contra hne
+      push Not at hne
+      have := cos_nonpos_of_pi_div_two_le_of_le hne (by linarith)
+      linarith
+    have hlow : -(π / 2) < θ := by
+      by_contra hne
+      push Not at hne
+      have := cos_nonpos_of_pi_div_two_le_of_le (x := -θ) (by linarith) (by linarith)
+      rw [cos_neg] at this
+      linarith
+    refine ⟨?_, hup⟩
+    by_contra hne
+    push Not at hne
+    have := cos_nonpos_of_pi_div_two_le_of_le (x := α - θ) (by linarith) (by linarith)
+    rw [← cos_neg, neg_sub] at this
+    linarith
+  · rintro ⟨h1, h2⟩
+    exact ⟨cos_pos_of_mem_Ioo ⟨by linarith, h2⟩, cos_pos_of_mem_Ioo ⟨by linarith, by linarith⟩⟩
+
+/-- `∫ θ in (α - π/2, π/2), cos θ cos (θ - α) = (sin α + (π - α) cos α) / 2` for `α ≤ π`. -/
+private theorem integral_cos_mul_cos_sub {α : ℝ} (hπ : α ≤ π) :
+    ∫ θ in Ioo (α - π / 2) (π / 2), cos θ * cos (θ - α)
+      = (sin α + (π - α) * cos α) / 2 := by
+  have hle : α - π / 2 ≤ π / 2 := by linarith
+  rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hle]
+  have hderiv : ∀ θ ∈ uIcc (α - π / 2) (π / 2),
+      HasDerivAt (fun θ => θ * cos α / 2 + sin (2 * θ - α) / 4) (cos θ * cos (θ - α)) θ := by
+    intro θ _
+    have h1 : HasDerivAt (fun θ : ℝ => θ * cos α / 2) (1 * cos α / 2) θ :=
+      ((hasDerivAt_id θ).mul_const (cos α)).div_const 2
+    have h2 : HasDerivAt (fun θ : ℝ => sin (2 * θ - α) / 4) (cos (2 * θ - α) * (2 * 1) / 4) θ :=
+      ((((hasDerivAt_id θ).const_mul 2).sub_const α).sin).div_const 4
+    convert h1.add h2 using 1
+    have e1 : cos (2 * θ - α) = cos θ * cos (θ - α) - sin θ * sin (θ - α) := by
+      rw [show 2 * θ - α = θ + (θ - α) by ring, cos_add]
+    have e2 : cos α = cos θ * cos (θ - α) + sin θ * sin (θ - α) := by
+      rw [show α = θ - (θ - α) by ring, cos_sub]
+      ring_nf
+    rw [e1]
+    nth_rewrite 1 [e2]
+    ring
+  have hcont : Continuous fun θ : ℝ => cos θ * cos (θ - α) :=
+    continuous_cos.mul (continuous_cos.comp (continuous_id.sub continuous_const))
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv (hcont.intervalIntegrable _ _)]
+  rw [show 2 * (π / 2) - α = π - α by ring, show 2 * (α - π / 2) - α = α - π by ring,
+    sin_pi_sub, sin_sub_pi]
+  ring
+
+/-- The radial factor of the second moment in the plane: `∫ r > 0, r³ φ(r) φ(0) = 1/π`. -/
+private theorem lintegral_cube_gaussianPDF :
+    ∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (r ^ 3) * (gaussianPDF 0 1 r * gaussianPDF 0 1 0)
+      = ENNReal.ofReal (1 / π) := by
+  have hs : √(2 * π) * √(2 * π) = 2 * π := Real.mul_self_sqrt (by positivity)
+  have hcongr : ∀ r ∈ Ioi (0 : ℝ), ENNReal.ofReal (r ^ 3) * (gaussianPDF 0 1 r * gaussianPDF 0 1 0)
+      = ENNReal.ofReal ((2 * π)⁻¹ * (r ^ 3 * rexp (-(1 / 2) * r ^ 2))) := by
+    intro r hr
+    have hr0 : 0 ≤ r := le_of_lt hr
+    simp only [gaussianPDF]
+    rw [← ENNReal.ofReal_mul (gaussianPDFReal_nonneg _ _ _), ← ENNReal.ofReal_mul (by positivity)]
+    congr 1
+    simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
+    have hz : rexp (-(0 : ℝ) ^ 2 / 2) = 1 := by norm_num
+    have e3 : rexp (-r ^ 2 / 2) = rexp (-(1 / 2) * r ^ 2) := by
+      congr 1
+      ring
+    rw [hz, e3]
+    have h2 : (√(2 * π))⁻¹ * (√(2 * π))⁻¹ = (2 * π)⁻¹ := by rw [← mul_inv, hs]
+    calc r ^ 3 * ((√(2 * π))⁻¹ * rexp (-(1 / 2) * r ^ 2) * ((√(2 * π))⁻¹ * 1))
+        = ((√(2 * π))⁻¹ * (√(2 * π))⁻¹) * (r ^ 3 * rexp (-(1 / 2) * r ^ 2)) := by ring
+      _ = (2 * π)⁻¹ * (r ^ 3 * rexp (-(1 / 2) * r ^ 2)) := by rw [h2]
+  rw [setLIntegral_congr_fun measurableSet_Ioi hcongr]
+  have hint :
+      IntegrableOn (fun r : ℝ => (2 * π)⁻¹ * (r ^ 3 * rexp (-(1 / 2) * r ^ 2))) (Ioi 0) := by
+    have h := integrableOn_rpow_mul_exp_neg_mul_sq (b := 1 / 2) (by norm_num) (s := 3) (by norm_num)
+    have h' : IntegrableOn (fun r : ℝ => r ^ 3 * rexp (-(1 / 2) * r ^ 2)) (Ioi 0) := by
+      refine IntegrableOn.congr_fun h (fun r _ => ?_) measurableSet_Ioi
+      simp only [show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
+    exact h'.const_mul _
+  rw [← ofReal_integral_eq_lintegral_ofReal hint
+    (ae_restrict_of_forall_mem measurableSet_Ioi fun r hr => by
+      have : (0 : ℝ) ≤ r := le_of_lt hr
+      positivity)]
+  congr 1
+  rw [integral_const_mul]
+  have h3 : ∫ r in Ioi (0 : ℝ), r ^ 3 * rexp (-(1 / 2) * r ^ 2) = 2 := by
+    have h := integral_rpow_mul_exp_neg_mul_rpow (p := 2) (q := 3) (b := 1 / 2) two_pos
+      (by norm_num) (by norm_num)
+    have e : ∫ x in Ioi (0 : ℝ), x ^ (3 : ℝ) * rexp (-(1 / 2) * x ^ (2 : ℝ))
+        = ∫ r in Ioi (0 : ℝ), r ^ 3 * rexp (-(1 / 2) * r ^ 2) := by
+      refine setIntegral_congr_fun measurableSet_Ioi fun x _ => ?_
+      simp only [show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast, Real.rpow_two]
+    have hG2 : Real.Gamma 2 = 1 := by
+      rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.Gamma_add_one one_ne_zero, Real.Gamma_one, mul_one]
+    rw [← e, h, show (-(3 + 1) / 2 : ℝ) = -2 by norm_num, show ((3 + 1) / 2 : ℝ) = 2 by norm_num,
+      hG2, Real.rpow_neg (by norm_num), Real.rpow_two]
+    norm_num
+  rw [h3]
+  field_simp
+
+/-- Two ReLU units in the plane. For independent standard normal `X`, `Y` and `0 ≤ α ≤ π`,
+`E[ReLU(X) ReLU(cos α X + sin α Y)] = (sin α + (π - α) cos α) / (2π)`. -/
+theorem integral_relu_mul_relu_prod {α : ℝ} (h0 : 0 ≤ α) (hπ : α ≤ π) :
+    ∫ p, relu p.1 * relu (cos α * p.1 + sin α * p.2) ∂((gaussianReal 0 1).prod (gaussianReal 0 1))
+      = (sin α + (π - α) * cos α) / (2 * π) := by
+  set F : ℝ × ℝ → ℝ := fun p => relu p.1 * relu (cos α * p.1 + sin α * p.2) with hF
+  have hrelu : Measurable relu := (continuous_id.max continuous_const).measurable
+  have hFm : Measurable F := (hrelu.comp measurable_fst).mul
+    (hrelu.comp ((measurable_fst.const_mul _).add (measurable_snd.const_mul _)))
+  have hF0 : ∀ p, 0 ≤ F p := fun p => mul_nonneg (relu_nonneg _) (relu_nonneg _)
+  -- the angular factor
+  set I := Ioo (α - π / 2) (π / 2) with hI
+  have hIsub : I ⊆ Ioo (-π) π := fun θ hθ =>
+    ⟨by linarith [hθ.1, Real.pi_pos], by linarith [hθ.2, Real.pi_pos]⟩
+  have hgI : ∀ θ ∈ I, 0 < cos θ * cos (θ - α) := fun θ hθ => by
+    have := (cos_pos_and_cos_sub_pos_iff h0 hπ (hIsub hθ)).2 hθ
+    exact mul_pos this.1 this.2
+  have hA := integral_cos_mul_cos_sub hπ
+  have hA0 : 0 ≤ (sin α + (π - α) * cos α) / 2 := by
+    rw [← hA]
+    exact setIntegral_nonneg measurableSet_Ioo fun θ hθ => (hgI θ hθ).le
+  have hcont : Continuous fun θ : ℝ => cos θ * cos (θ - α) :=
+    continuous_cos.mul (continuous_cos.comp (continuous_id.sub continuous_const))
+  have hgint : IntegrableOn (fun θ => cos θ * cos (θ - α)) I :=
+    (hcont.integrableOn_Icc (a := α - π / 2) (b := π / 2)).mono_set Ioo_subset_Icc_self
+  have hang : ∫⁻ θ in Ioo (-π) π, ENNReal.ofReal (relu (cos θ) * relu (cos (θ - α)))
+      = ENNReal.ofReal ((sin α + (π - α) * cos α) / 2) := by
+    have hcongr : ∀ θ ∈ Ioo (-π) π, ENNReal.ofReal (relu (cos θ) * relu (cos (θ - α)))
+        = I.indicator (fun θ => ENNReal.ofReal (cos θ * cos (θ - α))) θ := by
+      intro θ hθ
+      by_cases hθI : θ ∈ I
+      · have h := (cos_pos_and_cos_sub_pos_iff h0 hπ hθ).2 hθI
+        rw [indicator_of_mem hθI, relu_of_nonneg h.1.le, relu_of_nonneg h.2.le]
+      · rw [indicator_of_notMem hθI]
+        have h : ¬ (0 < cos θ ∧ 0 < cos (θ - α)) := fun h =>
+          hθI ((cos_pos_and_cos_sub_pos_iff h0 hπ hθ).1 h)
+        rcases not_and_or.1 h with h | h
+        · rw [relu_of_nonpos (not_lt.1 h), zero_mul, ENNReal.ofReal_zero]
+        · rw [relu_of_nonpos (not_lt.1 h), mul_zero, ENNReal.ofReal_zero]
+    rw [setLIntegral_congr_fun measurableSet_Ioo hcongr, lintegral_indicator measurableSet_Ioo,
+      Measure.restrict_restrict measurableSet_Ioo, inter_eq_left.2 hIsub,
+      ← ofReal_integral_eq_lintegral_ofReal hgint
+        (ae_restrict_of_forall_mem measurableSet_Ioo fun θ hθ => (hgI θ hθ).le), hA]
+  have hlin : ∫⁻ p, ENNReal.ofReal (F p) ∂((gaussianReal 0 1).prod (gaussianReal 0 1))
+      = ENNReal.ofReal ((sin α + (π - α) * cos α) / (2 * π)) := by
+    set dens : ℝ × ℝ → ℝ≥0∞ := fun p => gaussianPDF 0 1 p.1 * gaussianPDF 0 1 p.2 with hdens
+    have hdm : Measurable dens :=
+      ((measurable_gaussianPDF 0 1).comp measurable_fst).mul
+        ((measurable_gaussianPDF 0 1).comp measurable_snd)
+    rw [gaussianReal_prod_eq_withDensity,
+      lintegral_withDensity_eq_lintegral_mul _ hdm hFm.ennreal_ofReal,
+      ← lintegral_comp_polarCoord_symm]
+    set ρ3 : ℝ → ℝ≥0∞ := fun r => ENNReal.ofReal (r ^ 3) * (gaussianPDF 0 1 r * gaussianPDF 0 1 0)
+      with hρ3
+    set G : ℝ → ℝ≥0∞ := fun θ => ENNReal.ofReal (relu (cos θ) * relu (cos (θ - α))) with hG
+    have hcongr : ∀ q ∈ polarCoord.target, ENNReal.ofReal q.1 •
+        (dens * fun p => ENNReal.ofReal (F p)) (polarCoord.symm q) = ρ3 q.1 * G q.2 := by
+      rintro ⟨r, θ⟩ ⟨hr, hθ⟩
+      simp only [mem_Ioi] at hr
+      have hsymm : polarCoord.symm (r, θ) = (r * cos θ, r * sin θ) := rfl
+      rw [hsymm, smul_eq_mul, Pi.mul_apply, hdens]
+      simp only
+      rw [gaussianPDF_polar]
+      have hFv : F (r * cos θ, r * sin θ) = r ^ 2 * (relu (cos θ) * relu (cos (θ - α))) := by
+        simp only [hF]
+        have e : cos α * (r * cos θ) + sin α * (r * sin θ) = r * cos (θ - α) := by
+          rw [cos_sub]
+          ring
+        rw [e, relu_mul_of_nonneg hr.le, relu_mul_of_nonneg hr.le]
+        ring
+      rw [hFv, ENNReal.ofReal_mul (by positivity : (0 : ℝ) ≤ r ^ 2)]
+      have e3 : ENNReal.ofReal (r ^ 3) = ENNReal.ofReal r * ENNReal.ofReal (r ^ 2) := by
+        rw [← ENNReal.ofReal_mul hr.le]
+        ring_nf
+      simp only [hρ3, hG, e3]
+      ring
+    rw [setLIntegral_congr_fun polarCoord.open_target.measurableSet hcongr]
+    have htarget : polarCoord.target = Ioi (0 : ℝ) ×ˢ Ioo (-π) π := rfl
+    have hρ3m : Measurable ρ3 :=
+      (ENNReal.measurable_ofReal.comp (measurable_id.pow_const 3)).mul
+        ((measurable_gaussianPDF 0 1).mul measurable_const)
+    have hGm : Measurable G :=
+      ENNReal.measurable_ofReal.comp ((hrelu.comp continuous_cos.measurable).mul
+        (hrelu.comp (continuous_cos.measurable.comp (measurable_id.sub_const α))))
+    rw [htarget, Measure.volume_eq_prod, ← Measure.prod_restrict,
+      lintegral_prod_mul hρ3m.aemeasurable hGm.aemeasurable]
+    simp only [hρ3, hG]
+    rw [lintegral_cube_gaussianPDF, hang, ← ENNReal.ofReal_mul (by positivity)]
+    congr 1
+    field_simp
+  have hX0 : 0 ≤ (sin α + (π - α) * cos α) / (2 * π) := by
+    have : (sin α + (π - α) * cos α) / (2 * π) = ((sin α + (π - α) * cos α) / 2) / π := by
+      field_simp
+    rw [this]
+    exact div_nonneg hA0 Real.pi_pos.le
+  rw [integral_eq_lintegral_of_nonneg_ae (ae_of_all _ hF0) hFm.aestronglyMeasurable, hlin,
+    ENNReal.toReal_ofReal hX0]
+
+/-- Two ReLU units of independent standard normal inputs (the arc-cosine kernel). For nonzero
+`u v : ι → ℝ`, with `θ = arccos ρ` the angle between them (`ρ` their cosine),
+`E[ReLU(⟨u, x⟩) ReLU(⟨v, x⟩)] = (√(‖u‖² ‖v‖² - ⟨u, v⟩²) + (π - θ) ⟨u, v⟩) / (2π)`,
+that is `‖u‖ ‖v‖ (sin θ + (π - θ) cos θ) / (2π)`. With `u = v` it is `‖u‖² / 2`, and for
+orthogonal `u`, `v` it is `‖u‖ ‖v‖ / (2π) = E[ReLU⟨u, x⟩] E[ReLU⟨v, x⟩]`. -/
+theorem integral_relu_mul_relu_stdGaussianPi {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) :
+    ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+      = (√((∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2)
+          + (π - arccos ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))))
+            * ∑ i, u i * v i) / (2 * π) := by
+  classical
+  have hrelu : Measurable relu := (continuous_id.max continuous_const).measurable
+  have hsm : ∀ e : ι → ℝ, Measurable (fun x : ι → ℝ => ∑ i, e i * x i) := fun e =>
+    Finset.measurable_sum _ fun i _ => (measurable_const_mul _).comp (measurable_pi_apply i)
+  set su := ∑ i, u i ^ 2 with hsudef
+  set sv := ∑ i, v i ^ 2 with hsvdef
+  set nu := √su with hnudef
+  set nv := √sv with hnvdef
+  have hsu : 0 < su :=
+    lt_of_le_of_ne (Finset.sum_nonneg fun i _ => sq_nonneg _) (sum_sq_ne_zero_of_ne_zero hu).symm
+  have hsv : 0 < sv :=
+    lt_of_le_of_ne (Finset.sum_nonneg fun i _ => sq_nonneg _) (sum_sq_ne_zero_of_ne_zero hv).symm
+  have hnu : 0 < nu := Real.sqrt_pos.2 hsu
+  have hnv : 0 < nv := Real.sqrt_pos.2 hsv
+  have hnu2 : nu ^ 2 = su := Real.sq_sqrt hsu.le
+  have hnv2 : nv ^ 2 = sv := Real.sq_sqrt hsv.le
+  set d := ∑ i, u i * v i with hd
+  set e0 : ι → ℝ := fun i => u i / nu with he0
+  set a := d / nu with ha
+  set w : ι → ℝ := fun i => v i - a * e0 i with hw
+  have he0e0 : ∑ i, e0 i * e0 i = 1 := by
+    have h : ∑ i, e0 i * e0 i = su / nu ^ 2 := by
+      rw [hsudef, Finset.sum_div]
+      exact Finset.sum_congr rfl fun i _ => by simp only [he0]; ring
+    rw [h, hnu2]
+    exact div_self hsu.ne'
+  have hve0 : ∑ i, v i * e0 i = a := by
+    simp only [he0, ha, hd, mul_div_assoc', ← Finset.sum_div]
+    congr 1
+    exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+  have hwe0 : ∑ i, w i * e0 i = 0 := by
+    simp only [hw, sub_mul, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum, he0e0, hve0]
+    ring
+  have hww : ∑ i, w i ^ 2 = nv ^ 2 - a ^ 2 := by
+    have : ∑ i, w i ^ 2 = ∑ i, v i ^ 2 - 2 * a * ∑ i, v i * e0 i + a ^ 2 * ∑ i, e0 i * e0 i := by
+      simp only [hw, Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [this, hve0, he0e0, hnv2]
+    ring
+  have hux : ∀ x : ι → ℝ, ∑ i, u i * x i = nu * ∑ i, e0 i * x i := by
+    intro x
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => by
+      simp only [he0]
+      field_simp
+  have hvx : ∀ x : ι → ℝ, ∑ i, v i * x i = a * ∑ i, e0 i * x i + ∑ i, w i * x i := by
+    intro x
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by simp only [hw]; ring
+  have ha2 : a ^ 2 ≤ nv ^ 2 := by
+    have := Finset.sum_nonneg (fun i (_ : i ∈ Finset.univ) => sq_nonneg (w i))
+    linarith [hww]
+  have hρ : d / (nu * nv) = a / nv := by
+    rw [ha, div_div]
+  have hda : d = nu * a := by
+    rw [ha]
+    field_simp
+  have hroot : su * sv - d ^ 2 = nu ^ 2 * ∑ i, w i ^ 2 := by
+    rw [hww, hda, ← hnu2, ← hnv2]
+    ring
+  rw [hρ, hroot]
+  clear_value a
+  have hρ1 : -1 ≤ a / nv ∧ a / nv ≤ 1 := by
+    have h := abs_le_of_sq_le_sq' ha2 hnv.le
+    constructor
+    · rw [le_div_iff₀ hnv]
+      linarith [h.1]
+    · rw [div_le_iff₀ hnv]
+      linarith [h.2]
+  by_cases hw0 : w = 0
+  · -- `v` points along `u`
+    have hwi : ∀ i, w i = 0 := fun i => congrFun hw0 i
+    have hvx' : ∀ x : ι → ℝ, ∑ i, v i * x i = a * ∑ i, e0 i * x i := by
+      intro x
+      rw [hvx x]
+      simp [hwi]
+    have hw2 : ∑ i, w i ^ 2 = 0 := by simp [hwi]
+    have hnva : nv ^ 2 = a ^ 2 := by linarith [hww]
+    have ha0 : a ≠ 0 := by
+      intro h0
+      rw [h0] at hnva
+      have : nv ^ 2 = 0 := by simpa using hnva
+      exact hnv.ne' (pow_eq_zero_iff (n := 2) (by norm_num) |>.1 this)
+    rw [hw2, mul_zero, Real.sqrt_zero, zero_add]
+    rcases lt_or_gt_of_ne ha0 with hneg | hpos
+    · -- opposite directions: one unit is off whenever the other is on
+      have hnv' : nv = -a := (sq_eq_sq₀ hnv.le (by linarith)).1 (by rw [hnva]; ring)
+      have hzero : ∀ x : ι → ℝ, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) = 0 := by
+        intro x
+        rw [hux x, hvx' x]
+        rcases le_or_gt (∑ i, e0 i * x i) 0 with h | h
+        · rw [relu_of_nonpos (mul_nonpos_of_nonneg_of_nonpos hnu.le h), zero_mul]
+        · rw [relu_of_nonpos (x := a * ∑ i, e0 i * x i) (by nlinarith), mul_zero]
+      simp_rw [hzero, integral_zero]
+      rw [hnv', div_neg, div_self ha0, arccos_neg_one, sub_self, zero_mul, zero_div]
+    · -- the same direction: `ReLU(nu X) ReLU(a X) = nu a ReLU(X)²`
+      have hnv' : nv = a := (sq_eq_sq₀ hnv.le hpos.le).1 hnva
+      have hint : ∀ x : ι → ℝ, relu (∑ i, u i * x i) * relu (∑ i, v i * x i)
+          = nu * a * relu (∑ i, e0 i * x i) ^ 2 := by
+        intro x
+        rw [hux x, hvx' x, relu_mul_of_nonneg hnu.le, relu_mul_of_nonneg hpos.le]
+        ring
+      simp_rw [hint]
+      rw [integral_const_mul]
+      have hlaw : (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun x => ∑ i, e0 i * x i)
+          = gaussianReal 0 1 := by
+        rw [stdGaussianPi_map_sum_mul e0]
+        congr 1
+        ext
+        simp only [NNReal.coe_mk, NNReal.coe_one]
+        rw [← he0e0]
+        exact Finset.sum_congr rfl fun i _ => sq _
+      have hE : ∫ x, relu (∑ i, e0 i * x i) ^ 2 ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+          = 1 / 2 := by
+        rw [← integral_map (φ := fun x : ι → ℝ => ∑ i, e0 i * x i) (f := fun y => relu y ^ 2)
+          (hsm e0).aemeasurable ((hrelu.pow_const 2).aestronglyMeasurable), hlaw,
+          integral_relu_sq_gaussianReal 0 one_ne_zero]
+        simp [normalCdf_zero]
+      rw [hE, hnv', div_self ha0, arccos_one, sub_zero, hda]
+      field_simp
+  · -- `v` has a part `w ≠ 0` orthogonal to `u`
+    have hsw : 0 < ∑ i, w i ^ 2 :=
+      lt_of_le_of_ne (Finset.sum_nonneg fun i _ => sq_nonneg _)
+        (sum_sq_ne_zero_of_ne_zero hw0).symm
+    set c := √(∑ i, w i ^ 2) with hcdef
+    have hc : 0 < c := Real.sqrt_pos.2 hsw
+    have hc2 : c ^ 2 = ∑ i, w i ^ 2 := Real.sq_sqrt hsw.le
+    set e1 : ι → ℝ := fun i => w i / c with he1
+    have he1e1 : ∑ i, e1 i * e1 i = 1 := by
+      have h : ∑ i, e1 i * e1 i = (∑ i, w i ^ 2) / c ^ 2 := by
+        rw [Finset.sum_div]
+        exact Finset.sum_congr rfl fun i _ => by simp only [he1]; ring
+      rw [h, ← hc2]
+      exact div_self (pow_pos hc 2).ne'
+    have he0e1 : ∑ i, e0 i * e1 i = 0 := by
+      simp only [he1, mul_div_assoc', ← Finset.sum_div]
+      rw [show ∑ i, e0 i * w i = ∑ i, w i * e0 i from
+        Finset.sum_congr rfl fun i _ => mul_comm _ _, hwe0, zero_div]
+    have hwx : ∀ x : ι → ℝ, ∑ i, w i * x i = c * ∑ i, e1 i * x i := by
+      intro x
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun i _ => by
+        simp only [he1]
+        field_simp
+    set E : Fin 2 → ι → ℝ := ![e0, e1] with hE
+    have hON : ∀ j k : Fin 2, ∑ i, E j i * E k i = if j = k then 1 else 0 := by
+      intro j k
+      fin_cases j <;> fin_cases k
+      · simpa [hE] using he0e0
+      · simpa [hE] using he0e1
+      · simpa [hE, mul_comm] using he0e1
+      · simpa [hE] using he1e1
+    have hlaw := stdGaussianPi_map_orthonormal E hON
+    set α := arccos (a / nv) with hα
+    have hcos : cos α = a / nv := cos_arccos hρ1.1 hρ1.2
+    have hsin : sin α = c / nv := by
+      rw [hα, sin_arccos]
+      have h1 : 1 - (a / nv) ^ 2 = (c / nv) ^ 2 := by
+        have hcc : c ^ 2 = nv ^ 2 - a ^ 2 := by rw [hc2, hww]
+        have hnv0 : nv ^ 2 ≠ 0 := (pow_pos hnv 2).ne'
+        rw [div_pow, div_pow, hcc]
+        field_simp
+      rw [h1, Real.sqrt_sq (div_nonneg hc.le hnv.le)]
+    set P : (ι → ℝ) → (Fin 2 → ℝ) := fun x j => ∑ i, E j i * x i with hP
+    have hPm : Measurable P := measurable_pi_iff.2 fun j => hsm (E j)
+    set H : ℝ × ℝ → ℝ := fun p => relu p.1 * relu (cos α * p.1 + sin α * p.2) with hH
+    have hHm : Measurable H := (hrelu.comp measurable_fst).mul
+      (hrelu.comp ((measurable_fst.const_mul _).add (measurable_snd.const_mul _)))
+    have hfact : ∀ x : ι → ℝ, relu (∑ i, u i * x i) * relu (∑ i, v i * x i)
+        = nu * nv * H (MeasurableEquiv.finTwoArrow (P x)) := by
+      intro x
+      simp only [hH, MeasurableEquiv.finTwoArrow_apply, hP, hE, Matrix.cons_val_zero,
+        Matrix.cons_val_one]
+      rw [hux x, hvx x, hwx x, hcos, hsin]
+      have e : a * ∑ i, e0 i * x i + c * ∑ i, e1 i * x i
+          = nv * (a / nv * ∑ i, e0 i * x i + c / nv * ∑ i, e1 i * x i) := by
+        field_simp
+      rw [e, relu_mul_of_nonneg hnu.le, relu_mul_of_nonneg hnv.le]
+      ring
+    simp_rw [hfact]
+    rw [integral_const_mul]
+    have hmap : ∫ x, H (MeasurableEquiv.finTwoArrow (P x))
+          ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+        = ∫ p, H p ∂((gaussianReal 0 1).prod (gaussianReal 0 1)) := by
+      rw [← integral_map (φ := P) (f := fun q => H (MeasurableEquiv.finTwoArrow q))
+        hPm.aemeasurable (hHm.comp MeasurableEquiv.finTwoArrow.measurable).aestronglyMeasurable,
+        hlaw]
+      exact (measurePreserving_finTwoArrow (gaussianReal 0 1)).integral_comp'
+        (f := MeasurableEquiv.finTwoArrow) H
+    rw [hmap, integral_relu_mul_relu_prod (arccos_nonneg _) (arccos_le_pi _), hsin, hcos]
+    have hsq : √(nu ^ 2 * ∑ i, w i ^ 2) = nu * c := by
+      rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hnu.le]
+    rw [hsq, hda]
+    field_simp
+    rw [hα]
+
+end Kernel
+
+section Split
+
+/-- Splitting by a hyperplane through the origin. For `w ≠ 0` and any set `S`, the parts of `S` on
+the two sides of `⟨w, x⟩ = 0` add up to `S`: the hyperplane itself has probability zero. -/
+theorem stdGaussianPi_split {w : ι → ℝ} (hw : w ≠ 0) (S : Set (ι → ℝ)) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1) S
+      = (Measure.pi fun _ : ι => gaussianReal 0 1) (S ∩ {x | 0 < ∑ i, w i * x i})
+        + (Measure.pi fun _ : ι => gaussianReal 0 1) (S ∩ {x | ∑ i, w i * x i < 0}) := by
+  set γ := Measure.pi fun _ : ι => gaussianReal 0 1 with hγ
+  have hm : Measurable (fun x : ι → ℝ => ∑ i, w i * x i) :=
+    Finset.measurable_sum _ fun i _ => (measurable_const_mul _).comp (measurable_pi_apply i)
+  have hpos : MeasurableSet {x : ι → ℝ | 0 < ∑ i, w i * x i} := measurableSet_lt measurable_const hm
+  rw [← measure_inter_add_sdiff S hpos]
+  congr 1
+  refine le_antisymm ?_ (measure_mono ?_)
+  · calc γ (S \ {x | 0 < ∑ i, w i * x i})
+        ≤ γ ((S ∩ {x | ∑ i, w i * x i < 0}) ∪ {x | ∑ i, w i * x i = 0}) := by
+          refine measure_mono fun x hx => ?_
+          obtain ⟨hxS, hxn⟩ := hx
+          simp only [mem_ofPred_eq, not_lt] at hxn
+          rcases hxn.lt_or_eq with h | h
+          · exact Or.inl ⟨hxS, h⟩
+          · exact Or.inr h
+      _ ≤ γ (S ∩ {x | ∑ i, w i * x i < 0}) + γ {x | ∑ i, w i * x i = 0} := measure_union_le _ _
+      _ = γ (S ∩ {x | ∑ i, w i * x i < 0}) := by rw [stdGaussianPi_sum_mul_eq hw 0, add_zero]
+  · rintro x ⟨hxS, hx⟩
+    refine ⟨hxS, fun h => ?_⟩
+    simp only [mem_ofPred_eq] at hx h
+    linarith
+
+/-- `stdGaussianPi_split` for probabilities as real numbers. -/
+theorem stdGaussianPi_real_split {w : ι → ℝ} (hw : w ≠ 0) (S : Set (ι → ℝ)) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1).real S
+      = (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | 0 < ∑ i, w i * x i})
+        + (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | ∑ i, w i * x i < 0}) := by
+  simp only [measureReal_def]
+  rw [stdGaussianPi_split hw S, ENNReal.toReal_add (measure_ne_top _ _) (measure_ne_top _ _)]
+
+/-- A cone cut by any number of half-spaces through the origin, of which three are enough. If the
+constraints `0 < ⟨A j, x⟩` (`j ∈ t`) include those of `a`, `b`, `c` (nonzero), and every other one
+is a combination of these three with coefficients `≥ 0`, not all `0`
+(`MechLib.forall_pos_iff_of_comb`), the cone has the probability of three half-spaces
+(`stdGaussianPi_real_three`). In three dimensions, splitting a cone by planes through the origin
+(`stdGaussianPi_split`) leaves pieces of this kind. -/
+theorem stdGaussianPi_real_forall_pos_of_three {κ : Type*} [DecidableEq κ] {A : κ → ι → ℝ}
+    {t : Finset κ} {a b c : κ} (ha : a ∈ t) (hb : b ∈ t) (hc : c ∈ t) (hA : A a ≠ 0)
+    (hB : A b ≠ 0) (hC : A c ≠ 0) (Y : κ → κ → ℝ)
+    (hY : ∀ k ∈ t, k ∉ ({a, b, c} : Finset κ) → (∀ j ∈ ({a, b, c} : Finset κ), 0 ≤ Y k j) ∧
+      (∃ j ∈ ({a, b, c} : Finset κ), 0 < Y k j) ∧
+      ∀ i, ∑ j ∈ ({a, b, c} : Finset κ), Y k j * A j i = A k i) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ t, 0 < ∑ i, A j i * x i}
+      = 1 / 8 + (arcsin ((∑ i, A a i * A b i) / (√(∑ i, A a i ^ 2) * √(∑ i, A b i ^ 2)))
+          + arcsin ((∑ i, A a i * A c i) / (√(∑ i, A a i ^ 2) * √(∑ i, A c i ^ 2)))
+          + arcsin ((∑ i, A b i * A c i) / (√(∑ i, A b i ^ 2) * √(∑ i, A c i ^ 2)))) / (4 * π) := by
+  have hsub : ({a, b, c} : Finset κ) ⊆ t := by
+    intro j hj
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hj
+    rcases hj with rfl | rfl | rfl <;> assumption
+  have hset : {x : ι → ℝ | ∀ j ∈ t, 0 < ∑ i, A j i * x i}
+      = {x | 0 < ∑ i, A a i * x i ∧ 0 < ∑ i, A b i * x i ∧ 0 < ∑ i, A c i * x i} := by
+    ext x
+    simp only [mem_ofPred_eq]
+    rw [forall_pos_iff_of_comb (s := Finset.univ) hsub Y
+      (fun k hk hk' => ⟨(hY k hk hk').1, (hY k hk hk').2.1, fun i _ => (hY k hk hk').2.2 i⟩)]
+    simp only [Finset.mem_insert, Finset.mem_singleton, forall_eq_or_imp, forall_eq]
+  rw [hset, stdGaussianPi_real_three hA hB hC]
+
+end Split
+
+section ConeShare
+
+open scoped Pointwise
+
+/-- The standard normal density in the layer form `∫ t > ‖x‖², c/2 e^(-t/2) dt`, with
+`c = (2π)^(-n/2)`. -/
+private theorem prod_gaussianPDF_eq_lintegral (x : ι → ℝ) :
+    ∏ i, gaussianPDF 0 1 (x i)
+      = ∫⁻ t in Ioi (0 : ℝ), {s : ℝ | ∑ i, x i ^ 2 < s}.indicator
+          (fun t => ENNReal.ofReal ((√(2 * π))⁻¹ ^ Fintype.card ι / 2
+            * rexp (-(1 / 2) * t))) t := by
+  set q := ∑ i, x i ^ 2 with hq
+  have hq0 : 0 ≤ q := Finset.sum_nonneg fun i _ => sq_nonneg _
+  set c := (√(2 * π))⁻¹ ^ Fintype.card ι with hc
+  have hc0 : 0 ≤ c := by positivity
+  -- the left side
+  have hleft : ∏ i, gaussianPDF 0 1 (x i) = ENNReal.ofReal (c * rexp (-(1 / 2) * q)) := by
+    simp only [gaussianPDF]
+    rw [← ENNReal.ofReal_prod_of_nonneg fun i _ => gaussianPDFReal_nonneg _ _ _]
+    congr 1
+    simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
+    rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, ← Real.exp_sum, hq,
+      Finset.mul_sum]
+    congr 2
+    exact Finset.sum_congr rfl fun i _ => by ring
+  -- the right side
+  have hset : {s : ℝ | q < s} = Ioi q := rfl
+  rw [hleft, hset, lintegral_indicator measurableSet_Ioi,
+    Measure.restrict_restrict measurableSet_Ioi, inter_eq_left.2 (Ioi_subset_Ioi hq0)]
+  have hint : IntegrableOn (fun t => c / 2 * rexp (-(1 / 2) * t)) (Ioi q) :=
+    (integrableOn_exp_mul_Ioi (by norm_num : (-(1 / 2) : ℝ) < 0) q).const_mul _
+  rw [← ofReal_integral_eq_lintegral_ofReal hint
+    (ae_restrict_of_forall_mem measurableSet_Ioi fun t _ => by positivity),
+    integral_const_mul, integral_exp_mul_Ioi (by norm_num : (-(1 / 2) : ℝ) < 0) q]
+  congr 1
+  ring
+
+/-- Scaling a cone's part of a ball: `vol (C ∩ {‖x‖² < t}) = t^(n/2) vol (C ∩ {‖x‖² < 1})`. -/
+private theorem volume_cone_inter_lt {C : Set (ι → ℝ)} (hcone : IsPosCone C) {t : ℝ} (ht : 0 < t) :
+    volume (C ∩ {x | ∑ i, x i ^ 2 < t})
+      = ENNReal.ofReal (√t ^ Fintype.card ι) * volume (C ∩ {x | ∑ i, x i ^ 2 < 1}) := by
+  have hs : 0 < √t := Real.sqrt_pos.2 ht
+  have hst : √t ^ 2 = t := Real.sq_sqrt ht.le
+  have hset : C ∩ {x : ι → ℝ | ∑ i, x i ^ 2 < t} = √t • (C ∩ {x | ∑ i, x i ^ 2 < 1}) := by
+    ext x
+    constructor
+    · rintro ⟨hxC, hxt⟩
+      refine Set.mem_smul_set.2 ⟨(√t)⁻¹ • x, ⟨hcone _ (inv_pos.2 hs) x hxC, ?_⟩, ?_⟩
+      · simp only [mem_ofPred_eq, Pi.smul_apply, smul_eq_mul] at hxt ⊢
+        have e : ∑ i, ((√t)⁻¹ * x i) ^ 2 = (∑ i, x i ^ 2) / t := by
+          rw [Finset.sum_div]
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [mul_pow, inv_pow, hst]
+          field_simp
+        rw [e, div_lt_one ht]
+        exact hxt
+      · rw [smul_smul, mul_inv_cancel₀ hs.ne', one_smul]
+    · rintro ⟨y, ⟨hyC, hy1⟩, rfl⟩
+      refine ⟨hcone _ hs y hyC, ?_⟩
+      simp only [mem_ofPred_eq, Pi.smul_apply, smul_eq_mul] at hy1 ⊢
+      have e : ∑ i, (√t * y i) ^ 2 = t * ∑ i, y i ^ 2 := by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun i _ => by rw [mul_pow, hst]
+      rw [e]
+      nlinarith
+  rw [hset, Measure.addHaar_smul, Module.finrank_fintype_fun_eq_card, abs_of_pos (pow_pos hs _)]
+
+/-- A cone's probability is its share of the ball. For a measurable cone `C` (`c • x ∈ C` whenever
+`x ∈ C` and `c > 0`), independent standard normal coordinates fall in `C` with probability
+`vol (C ∩ B) / vol B`, `B = {x | ∑ i, x i ^ 2 < 1}` the unit ball: the share of the directions
+that `C` takes, its solid angle over the whole sphere's. -/
+theorem stdGaussianPi_cone_eq_volume_div {C : Set (ι → ℝ)} (hC : MeasurableSet C)
+    (hcone : IsPosCone C) :
+    (Measure.pi fun _ : ι => gaussianReal 0 1) C
+      = volume (C ∩ {x | ∑ i, x i ^ 2 < 1}) / volume {x : ι → ℝ | ∑ i, x i ^ 2 < 1} := by
+  set k : ℝ → ℝ≥0∞ := fun t =>
+    ENNReal.ofReal ((√(2 * π))⁻¹ ^ Fintype.card ι / 2 * rexp (-(1 / 2) * t)) with hk
+  have hkm : Measurable k := ENNReal.measurable_ofReal.comp (by fun_prop)
+  have hqm : Measurable (fun x : ι → ℝ => ∑ i, x i ^ 2) :=
+    Finset.measurable_sum _ fun i _ => (measurable_pi_apply i).pow_const 2
+  have hB : ∀ t : ℝ, MeasurableSet {x : ι → ℝ | ∑ i, x i ^ 2 < t} := fun t =>
+    measurableSet_lt hqm measurable_const
+  set K := ∫⁻ t in Ioi (0 : ℝ), k t * ENNReal.ofReal (√t ^ Fintype.card ι) with hK
+  -- every measurable cone: `γ C = K * vol (C ∩ B)`
+  have key : ∀ C : Set (ι → ℝ), MeasurableSet C → IsPosCone C →
+      (Measure.pi fun _ : ι => gaussianReal 0 1) C = K * volume (C ∩ {x | ∑ i, x i ^ 2 < 1}) := by
+    intro C hC hcone
+    rw [stdGaussianPi_eq_withDensity, withDensity_apply _ hC]
+    simp_rw [prod_gaussianPDF_eq_lintegral]
+    have hf : AEMeasurable (Function.uncurry fun (x : ι → ℝ) (t : ℝ) =>
+        {s : ℝ | ∑ i, x i ^ 2 < s}.indicator k t)
+        ((volume.restrict C).prod (volume.restrict (Ioi (0 : ℝ)))) := by
+      have e : (Function.uncurry fun (x : ι → ℝ) (t : ℝ) =>
+            {s : ℝ | ∑ i, x i ^ 2 < s}.indicator k t)
+          = {p : (ι → ℝ) × ℝ | ∑ i, p.1 i ^ 2 < p.2}.indicator (fun p => k p.2) := by
+        funext p
+        by_cases h : ∑ i, p.1 i ^ 2 < p.2
+        · simp [Function.uncurry, indicator, h]
+        · simp [Function.uncurry, indicator, h]
+      rw [e]
+      exact ((hkm.comp measurable_snd).indicator
+        (measurableSet_lt (hqm.comp measurable_fst) measurable_snd)).aemeasurable
+    rw [lintegral_lintegral_swap hf]
+    have hin : ∀ t : ℝ, ∫⁻ x in C, {s : ℝ | ∑ i, x i ^ 2 < s}.indicator k t
+        = k t * volume (C ∩ {x | ∑ i, x i ^ 2 < t}) := by
+      intro t
+      have e : (fun x : ι → ℝ => {s : ℝ | ∑ i, x i ^ 2 < s}.indicator k t)
+          = {x : ι → ℝ | ∑ i, x i ^ 2 < t}.indicator (fun _ => k t) := by
+        funext x
+        by_cases h : ∑ i, x i ^ 2 < t
+        · simp [indicator, h]
+        · simp [indicator, h]
+      rw [e, lintegral_indicator_const (hB t), Measure.restrict_apply (hB t), inter_comm]
+    simp_rw [hin]
+    rw [setLIntegral_congr_fun measurableSet_Ioi fun t ht => by
+      rw [volume_cone_inter_lt hcone (mem_Ioi.1 ht), ← mul_assoc]]
+    have hfm : Measurable fun t : ℝ => k t * ENNReal.ofReal (√t ^ Fintype.card ι) :=
+      hkm.mul (ENNReal.measurable_ofReal.comp (Real.continuous_sqrt.measurable.pow_const _))
+    rw [lintegral_mul_const _ hfm]
+  have h1 := key univ MeasurableSet.univ (fun _ _ _ _ => mem_univ _)
+  rw [measure_univ, univ_inter] at h1
+  have hKinv : K = (volume {x : ι → ℝ | ∑ i, x i ^ 2 < 1})⁻¹ :=
+    ENNReal.eq_inv_of_mul_eq_one_left h1.symm
+  rw [key C hC hcone, hKinv, div_eq_mul_inv, mul_comm]
+
+end ConeShare
 
 end MechLib

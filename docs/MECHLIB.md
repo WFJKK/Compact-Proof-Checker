@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-334 declarations in 29 files.
+354 declarations in 29 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -69,6 +69,15 @@ heading, to `MechLib/INDEX.md`.
 - `abs_sum_mul_sub_le`: `(h : ∀ i ∈ s, |x i - c i| ≤ r i) : |∑ i ∈ s, a i * x i - ∑ i ∈ s, a i * c i| ≤ ∑ i ∈ s, |a i| * r i`
 - `max_mul_add_min_mul_eq`: `(a l u : ℝ) : max a 0 * u + min a 0 * l = a * ((l + u) / 2) + |a| * ((u - l) / 2)`
 - `le_of_monotone_of_mem_box`: `{f : (ι → ℝ) → ℝ} (hf : Monotone f) {l x u : ι → ℝ} (hl : l ≤ x) (hu : x ≤ u) : f l ≤ f x ∧ f x ≤ f u`
+- `sum_comb_mul_eq`: `(A : κ → ι → ℝ) (y : κ → ℝ) (x : ι → ℝ) : ∑ i ∈ s, (∑ j ∈ t, y j * A j i) * x i = ∑ j ∈ t, y j * ∑ i ∈ s, A j i * x i`
+- `sum_mul_le_of_dual`: `{A : κ → ι → ℝ} {b : κ → ℝ} {c : ι → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hc : ∀ i ∈ s, ∑ j ∈ t, y j * A j i = c i) (hx : ∀ j ∈ t, ∑ i ∈ s, A j i * x i ≤ b j) : ∑ i ∈ s, c i * x i ≤ ∑ j ∈ t, y j * b j`
+- `sum_mul_le_of_dual_of_nonneg`: `{A : κ → ι → ℝ} {b : κ → ℝ} {c : ι → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hc : ∀ i ∈ s, c i ≤ ∑ j ∈ t, y j * A j i) (hx0 : ∀ i ∈ s, 0 ≤ x i) (hx : ∀ j ∈ t, ∑ i ∈ s, A j i * x i ≤ b j) : ∑ i ∈ s, c i * x i ≤ ∑ j ∈ t, y j * b j`
+- `sum_mul_le_of_dual_box`: `{A : κ → ι → ℝ} {b : κ → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hx : ∀ j ∈ t, ∑ i ∈ s, A j i * x i ≤ b j) (hl : ∀ i ∈ s, l i ≤ x i) (hu : ∀ i ∈ s, x i ≤ u i) : ∑ i ∈ s, c i * x i ≤ ∑ j ∈ t, y j * b j + ∑ i ∈ s, (max (c i - ∑ j ∈ t, y j * A j i) 0 * u i + min (c i - ∑ j ∈ t, y j * A j i) 0 * l i)`
+- `not_forall_sum_mul_le_of_dual`: `{A : κ → ι → ℝ} {b : κ → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hA : ∀ i ∈ s, ∑ j ∈ t, y j * A j i = 0) (hb : ∑ j ∈ t, y j * b j < 0) : ¬ ∀ j ∈ t, ∑ i ∈ s, A j i * x i ≤ b j`
+- `sum_mul_pos_of_comb`: `{A : κ → ι → ℝ} {w : ι → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hy' : ∃ j ∈ t, 0 < y j) (hw : ∀ i ∈ s, ∑ j ∈ t, y j * A j i = w i) (hx : ∀ j ∈ t, 0 < ∑ i ∈ s, A j i * x i) : 0 < ∑ i ∈ s, w i * x i`
+- `sum_mul_nonneg_of_comb`: `{A : κ → ι → ℝ} {w : ι → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hw : ∀ i ∈ s, ∑ j ∈ t, y j * A j i = w i) (hx : ∀ j ∈ t, 0 ≤ ∑ i ∈ s, A j i * x i) : 0 ≤ ∑ i ∈ s, w i * x i`
+- `not_forall_pos_of_comb_eq_zero`: `{A : κ → ι → ℝ} {y : κ → ℝ} (hy : ∀ j ∈ t, 0 ≤ y j) (hy' : ∃ j ∈ t, 0 < y j) (hA : ∀ i ∈ s, ∑ j ∈ t, y j * A j i = 0) : ¬ ∀ j ∈ t, 0 < ∑ i ∈ s, A j i * x i`
+- `forall_pos_iff_of_comb`: `{A : κ → ι → ℝ} {t' : Finset κ} (ht : t' ⊆ t) (Y : κ → κ → ℝ) (hY : ∀ k ∈ t, k ∉ t' → (∀ j ∈ t', 0 ≤ Y k j) ∧ (∃ j ∈ t', 0 < Y k j) ∧ ∀ i ∈ s, ∑ j ∈ t', Y k j * A j i = A k i) : (∀ j ∈ t, 0 < ∑ i ∈ s, A j i * x i) ↔ ∀ j ∈ t', 0 < ∑ i ∈ s, A j i * x i`
 
 ## `MechLib/ChiSquare.lean`: The size of a normal vector: the chi-square law's tails
 
@@ -126,6 +135,8 @@ heading, to `MechLib/INDEX.md`.
 - `measureReal_union_three`: `[IsFiniteMeasure μ] {A B C : Set α} (hB : MeasurableSet B) (hC : MeasurableSet C) : μ.real (A ∪ B ∪ C) = μ.real A + μ.real B + μ.real C - μ.real (A ∩ B) - μ.real (A ∩ C) - μ.real (B ∩ C) + μ.real (A ∩ B ∩ C)`
 - `map_comp_perm_pi`: `{ι α : Type*} [Fintype ι] [MeasurableSpace α] {ν : Measure α} [SigmaFinite ν] (σ : Equiv.Perm ι) : (Measure.pi fun _ : ι => ν).map (fun x => x ∘ σ) = Measure.pi fun _ : ι => ν`
 - `measure_strictMono_comp_perm`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) (σ : Equiv.Perm (Fin n)) : μ {x | StrictMono (x ∘ σ)} = ((n.factorial : ℝ≥0∞))⁻¹`
+- `measure_eq_card_mul_measure_inter`: `{κ α : Type*} [Fintype κ] [MeasurableSpace α] {μ : Measure α} {f : κ → α → α} (hf : ∀ k, Measurable (f k)) (hμ : ∀ k, μ.map (f k) = μ) {S D : Set α} (hSm : MeasurableSet S) (hDm : MeasurableSet D) (hS : ∀ k x, f k x ∈ S ↔ x ∈ S) (hdisj : Pairwise fun k l => Disjoint (f k ⁻¹' D) (f l ⁻¹' D)) (hcover : μ (⋃ k, f k ⁻¹' D)ᶜ = 0) : μ S = Fintype.card κ * μ (S ∩ D)`
+- `measure_eq_factorial_mul_measure_inter_strictMono`: `{μ : Measure (Fin n → ℝ)} (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) {S : Set (Fin n → ℝ)} (hSm : MeasurableSet S) (hS : ∀ (σ : Equiv.Perm (Fin n)) x, x ∘ σ ∈ S ↔ x ∈ S) : μ S = n.factorial * μ (S ∩ {x | StrictMono x})`
 
 ## `MechLib/Fourier.lean`: Waves over a whole period
 
@@ -174,6 +185,12 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianPi_real_wedge`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i} = (π - arccos ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))) / (2 * π)`
 - `stdGaussianPi_real_wedge_arcsin`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i} = 1 / 4 + arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) / (2 * π)`
 - `stdGaussianPi_real_three`: `{u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i} = 1 / 8 + (arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) + arcsin ((∑ i, u i * w i) / (√(∑ i, u i ^ 2) * √(∑ i, w i ^ 2))) + arcsin ((∑ i, v i * w i) / (√(∑ i, v i ^ 2) * √(∑ i, w i ^ 2)))) / (4 * π)`
+- `integral_relu_mul_relu_prod`: `{α : ℝ} (h0 : 0 ≤ α) (hπ : α ≤ π) : ∫ p, relu p.1 * relu (cos α * p.1 + sin α * p.2) ∂((gaussianReal 0 1).prod (gaussianReal 0 1)) = (sin α + (π - α) * cos α) / (2 * π)`
+- `integral_relu_mul_relu_stdGaussianPi`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = (√((∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2) + (π - arccos ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))) * ∑ i, u i * v i) / (2 * π)`
+- `stdGaussianPi_split`: `{w : ι → ℝ} (hw : w ≠ 0) (S : Set (ι → ℝ)) : (Measure.pi fun _ : ι => gaussianReal 0 1) S = (Measure.pi fun _ : ι => gaussianReal 0 1) (S ∩ {x | 0 < ∑ i, w i * x i}) + (Measure.pi fun _ : ι => gaussianReal 0 1) (S ∩ {x | ∑ i, w i * x i < 0})`
+- `stdGaussianPi_real_split`: `{w : ι → ℝ} (hw : w ≠ 0) (S : Set (ι → ℝ)) : (Measure.pi fun _ : ι => gaussianReal 0 1).real S = (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | 0 < ∑ i, w i * x i}) + (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | ∑ i, w i * x i < 0})`
+- `stdGaussianPi_real_forall_pos_of_three`: `{κ : Type*} [DecidableEq κ] {A : κ → ι → ℝ} {t : Finset κ} {a b c : κ} (ha : a ∈ t) (hb : b ∈ t) (hc : c ∈ t) (hA : A a ≠ 0) (hB : A b ≠ 0) (hC : A c ≠ 0) (Y : κ → κ → ℝ) (hY : ∀ k ∈ t, k ∉ ({a, b, c} : Finset κ) → (∀ j ∈ ({a, b, c} : Finset κ), 0 ≤ Y k j) ∧ (∃ j ∈ ({a, b, c} : Finset κ), 0 < Y k j) ∧ ∀ i, ∑ j ∈ ({a, b, c} : Finset κ), Y k j * A j i = A k i) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ t, 0 < ∑ i, A j i * x i} = 1 / 8 + (arcsin ((∑ i, A a i * A b i) / (√(∑ i, A a i ^ 2) * √(∑ i, A b i ^ 2))) + arcsin ((∑ i, A a i * A c i) / (√(∑ i, A a i ^ 2) * √(∑ i, A c i ^ 2))) + arcsin ((∑ i, A b i * A c i) / (√(∑ i, A b i ^ 2) * √(∑ i, A c i ^ 2)))) / (4 * π)`
+- `stdGaussianPi_cone_eq_volume_div`: `{C : Set (ι → ℝ)} (hC : MeasurableSet C) (hcone : IsPosCone C) : (Measure.pi fun _ : ι => gaussianReal 0 1) C = volume (C ∩ {x | ∑ i, x i ^ 2 < 1}) / volume {x : ι → ℝ | ∑ i, x i ^ 2 < 1}`
 
 ## `MechLib/GaussianLinear.lean`: Normal inputs through a linear layer
 
@@ -428,6 +445,9 @@ heading, to `MechLib/INDEX.md`.
 - `apply_eq_of_invariant`: `{X β : Type*} {f : X → β} {g : X → X} (h : ∀ x, f (g x) = f x) (x : X) : f (g x) = f x`
 - `card_filter_eq_card_sub`: `{α : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] : (s.filter P).card = s.card - (s.filter fun a => ¬P a).card`
 - `sum_card_le_card_filter`: `{α κ : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] (K : Finset κ) (T : κ → Finset α) (hdisj : (K : Set κ).PairwiseDisjoint T) (hsub : ∀ k ∈ K, T k ⊆ s) (hP : ∀ k ∈ K, ∀ a ∈ T k, P a) : ∑ k ∈ K, (T k).card ≤ (s.filter P).card`
+- `card_filter_eq_sum_card_image`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P (f k x) ↔ P x) (R : Finset X) (hR : ∀ x, ∃! r, r ∈ R ∧ ∃ k, f k r = x) : (Finset.univ.filter P).card = ∑ r ∈ R.filter P, (Finset.univ.image fun k => f k r).card`
+- `sum_card_image_le_card_filter`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P x → P (f k x)) (R : Finset X) (hR : ∀ r ∈ R, ∀ r' ∈ R, ∀ k k', f k r = f k' r' → r = r') (hRP : ∀ r ∈ R, P r) : ∑ r ∈ R, (Finset.univ.image fun k => f k r).card ≤ (Finset.univ.filter P).card`
+- `card_image_eq_card_of_injective`: `(f : κ → X → X) (r : X) (h : Function.Injective fun k => f k r) : (Finset.univ.image fun k => f k r).card = Fintype.card κ`
 
 ## `MechLib/TrigBounds.lean`: Rational brackets for arcsin, sine, cosine and √(2π)
 
