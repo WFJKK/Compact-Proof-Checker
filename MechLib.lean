@@ -36,6 +36,10 @@ import MechLib.RandomProjection
 import MechLib.Pinsker
 import MechLib.TrigTaylor
 import MechLib.SimplicialCones
+import MechLib.IndependentCoordinates
+import MechLib.TopValues
+import MechLib.Quadrature
+import MechLib.CrossEntropy
 
 /-!
 # MechLib

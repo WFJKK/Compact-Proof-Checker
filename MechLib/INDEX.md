@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-464 declarations in 37 files.
+517 declarations in 41 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -126,6 +126,26 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `conv1_smul`: `(a : ℝ) (i : ℤ) : conv1 s w (fun t => a * x t) i = a * conv1 s w x i`
 - `abs_conv1_le`: `{M : ℝ} (hx : ∀ t, |x t| ≤ M) (i : ℤ) : |conv1 s w x i| ≤ (∑ j ∈ s, |w j|) * M`
 - `sum_sq_conv1_le`: `(I T : Finset ℤ) (hx : ∀ t ∉ T, x t = 0) : ∑ i ∈ I, conv1 s w x i ^ 2 ≤ (∑ j ∈ s, |w j|) ^ 2 * ∑ t ∈ T, x t ^ 2`
+
+## `MechLib/CrossEntropy.lean`: Cross-entropy: bounds from the logits
+
+- `crossEntropy` (definition): `(s : Finset ι) (z : ι → ℝ) (y : ι) : ℝ`
+- `crossEntropy_def`: `(s : Finset ι) (z : ι → ℝ) (y : ι) : crossEntropy s z y = logSumExp s z - z y`
+- `crossEntropy_eq_neg_log_softmax`: `(hy : y ∈ s) : crossEntropy s z y = -Real.log (softmax s z y)`
+- `crossEntropy_nonneg`: `(hy : y ∈ s) : 0 ≤ crossEntropy s z y`
+- `crossEntropy_eq_log_sum`: `(hy : y ∈ s) : crossEntropy s z y = Real.log (∑ j ∈ s, Real.exp (z j - z y))`
+- `crossEntropy_eq_log_one_add`: `[DecidableEq ι] (hy : y ∈ s) : crossEntropy s z y = Real.log (1 + ∑ j ∈ s.erase y, Real.exp (z j - z y))`
+- `crossEntropy_le_of_margin`: `(hy : y ∈ s) {m : ℝ} (hm : ∀ j ∈ s, j ≠ y → m ≤ z y - z j) : crossEntropy s z y ≤ Real.log (1 + (s.card - 1) * Real.exp (-m))`
+- `crossEntropy_le_mul_exp_of_margin`: `(hy : y ∈ s) {m : ℝ} (hm : ∀ j ∈ s, j ≠ y → m ≤ z y - z j) : crossEntropy s z y ≤ (s.card - 1) * Real.exp (-m)`
+- `log_one_add_exp_le_crossEntropy`: `(hy : y ∈ s) {j : ι} (hj : j ∈ s) (hjy : j ≠ y) : Real.log (1 + Real.exp (z j - z y)) ≤ crossEntropy s z y`
+- `log_two_le_crossEntropy_of_le`: `(hy : y ∈ s) {j : ι} (hj : j ∈ s) (hjy : j ≠ y) (h : z y ≤ z j) : Real.log 2 ≤ crossEntropy s z y`
+- `lt_of_crossEntropy_lt_log_two`: `(hy : y ∈ s) (h : crossEntropy s z y < Real.log 2) : ∀ j ∈ s, j ≠ y → z j < z y`
+- `measure_le_lintegral_div_log_two`: `{α : Type*} [MeasurableSpace α] (μ : MeasureTheory.Measure α) {L : α → ℝ≥0∞} (hL : AEMeasurable L μ) {W : Set α} (hW : ∀ x ∈ W, ENNReal.ofReal (Real.log 2) ≤ L x) : μ W ≤ (∫⁻ x, L x ∂μ) / ENNReal.ofReal (Real.log 2)`
+- `abs_logSumExp_sub_le`: `(hs : s.Nonempty) {δ : ℝ} (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : |logSumExp s z' - logSumExp s z| ≤ δ`
+- `abs_crossEntropy_sub_le`: `(hy : y ∈ s) {δ : ℝ} (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : |crossEntropy s z' y - crossEntropy s z y| ≤ 2 * δ`
+- `kl_softmax_le`: `(hs : s.Nonempty) {δ : ℝ} (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : kl s (softmax s z) (softmax s z') ≤ 2 * δ`
+- `crossEntropy_mul_le`: `(hy : y ∈ s) (h : ∀ j ∈ s, z j ≤ z y) {c : ℝ} (hc : 1 ≤ c) : crossEntropy s (fun j => c * z j) y ≤ crossEntropy s z y`
+- `sum_crossEntropy_eq_neg_log_prod`: `{τ : Type*} (T : Finset τ) (zs : τ → ι → ℝ) (ys : τ → ι) (hy : ∀ t ∈ T, ys t ∈ s) : ∑ t ∈ T, crossEntropy s (zs t) (ys t) = -Real.log (∏ t ∈ T, softmax s (zs t) (ys t))`
 
 ## `MechLib/Events.lean`: Probabilities of events, bounded through pieces
 
@@ -265,6 +285,21 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `smul_lt_smul_iff_of_pos`: `{ι : Type*} {c : ℝ} (hc : 0 < c) (y : ι → ℝ) (i j : ι) : (c • y) i < (c • y) j ↔ y i < y j`
 - `order_invariant_smul`: `{ι β : Type*} {d : (ι → ℝ) → β} (hd : ∀ y y' : ι → ℝ, (∀ i j, y i < y j ↔ y' i < y' j) → d y = d y') {c : ℝ} (hc : 0 < c) (y : ι → ℝ) : d (c • y) = d y`
 - `isPosCone_setOf_eq`: `{β : Type*} {f : E → F} {d : F → β} {ℓ : E → β} (hf : PosHomogeneous f) (hd : ∀ c : ℝ, 0 < c → ∀ y, d (c • y) = d y) (hl : ∀ c : ℝ, 0 < c → ∀ x, ℓ (c • x) = ℓ x) : IsPosCone {x | d (f x) = ℓ x}`
+
+## `MechLib/IndependentCoordinates.lean`: Independent coordinates: conditioning on some, ties, signs, the maximum
+
+- `pi_setOf_split`: `(p : ι → Prop) [DecidablePred p] {A : Set ({i // p i} → α)} {C : {i // ¬p i} → ({i // p i} → α) → Set α} (hA : MeasurableSet A) (hT : MeasurableSet {z : ({i // p i} → α) × ({i // ¬p i} → α) | z.1 ∈ A ∧ ∀ j, z.2 j ∈ C j z.1}) : Measure.pi (fun _ : ι => ν) {x | (fun i : {i // p i} => x i) ∈ A ∧ ∀ j : {i // ¬p i}, x j ∈ C j (fun i => x i)} = ∫⁻ y in A, ∏ j, ν (C j y) ∂(Measure.pi fun _ : {i // p i} => ν)`
+- `pi_tie_null`: `[NullSingletonClass ν] {i j : ι} (hij : i ≠ j) : Measure.pi (fun _ : ι => ν) {x : ι → ℝ | x i = x j} = 0`
+- `pi_setOf_pos_iff_mem`: `(T : Finset ι) (h0 : ν (Ioi 0) = 2⁻¹) (h1 : ν (Iic 0) = 2⁻¹) : Measure.pi (fun _ : ι => ν) {x : ι → ℝ | ∀ i, 0 < x i ↔ i ∈ T} = 2⁻¹ ^ Fintype.card ι`
+- `pi_setOf_card_pos_eq`: `(k : ℕ) (h0 : ν (Ioi 0) = 2⁻¹) (h1 : ν (Iic 0) = 2⁻¹) : Measure.pi (fun _ : ι => ν) {x : ι → ℝ | (Finset.univ.filter fun i => 0 < x i).card = k} = (Fintype.card ι).choose k * 2⁻¹ ^ Fintype.card ι`
+- `mul_lintegral_Iic_measure_Iio_pow`: `(m : ℕ) (b : ℝ) : ((m + 1 : ℕ) : ℝ≥0∞) * ∫⁻ t in Iic b, ν (Iio t) ^ m ∂ν = ν (Iic b) ^ (m + 1)`
+- `gaussianReal_Iic_zero`: `: gaussianReal 0 1 (Iic 0) = 2⁻¹`
+- `gaussianReal_Ioi_zero`: `: gaussianReal 0 1 (Ioi 0) = 2⁻¹`
+- `gaussianReal_Iio`: `(t : ℝ) : gaussianReal 0 1 (Iio t) = ENNReal.ofReal (normalCdf t)`
+- `gaussianReal_Iic`: `(t : ℝ) : gaussianReal 0 1 (Iic t) = ENNReal.ofReal (normalCdf t)`
+- `stdGaussianPi_card_pos_eq`: `(k : ℕ) : Measure.pi (fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | (Finset.univ.filter fun i => 0 < x i).card = k} = (Fintype.card ι).choose k * 2⁻¹ ^ Fintype.card ι`
+- `stdGaussianPi_card_pos_le_one`: `: Measure.pi (fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | (Finset.univ.filter fun i => 0 < x i).card ≤ 1} = (Fintype.card ι + 1) * 2⁻¹ ^ Fintype.card ι`
+- `mul_lintegral_Iic_normalCdf_pow`: `(m : ℕ) (b : ℝ) : ((m + 1 : ℕ) : ℝ≥0∞) * ∫⁻ t in Iic b, ENNReal.ofReal (normalCdf t) ^ m ∂gaussianReal 0 1 = ENNReal.ofReal (normalCdf b) ^ (m + 1)`
 
 ## `MechLib/LowRank.lean`: How well a map of low rank can approximate
 
@@ -424,6 +459,16 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `variance_le_pi_sq_div_eight_mul_integral_sum_sq_fderiv`: `[DecidableEq ι] {f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : Var[f; Measure.pi fun _ : ι => gaussianReal 0 1] ≤ π ^ 2 / 8 * ∫ x, ∑ i, (fderiv ℝ f x (Pi.single i 1)) ^ 2 ∂(Measure.pi fun _ : ι => gaussianReal 0 1)`
 - `variance_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : Var[f; Measure.pi fun _ : ι => gaussianReal 0 1] ≤ π ^ 2 * L ^ 2 / 8`
 
+## `MechLib/Quadrature.lean`: Integrals bracketed bin by bin
+
+- `mul_le_setLIntegral_of_le`: `{s : Set α} {g : α → ℝ≥0∞} {c : ℝ≥0∞} (hs : MeasurableSet s) (h : ∀ x ∈ s, c ≤ g x) : c * ν s ≤ ∫⁻ x in s, g x ∂ν`
+- `setLIntegral_le_mul_of_le`: `{s : Set α} {g : α → ℝ≥0∞} {c : ℝ≥0∞} (hs : MeasurableSet s) (h : ∀ x ∈ s, g x ≤ c) : ∫⁻ x in s, g x ∂ν ≤ c * ν s`
+- `setLIntegral_Ioc_eq_sum`: `(hq : Monotone q) (g : ℝ → ℝ≥0∞) (K : ℕ) : ∫⁻ x in Ioc (q 0) (q K), g x ∂μ = ∑ j ∈ range K, ∫⁻ x in Ioc (q j) (q (j + 1)), g x ∂μ`
+- `sum_le_setLIntegral_Ioc_of_monotoneOn`: `(hq : Monotone q) {g : ℝ → ℝ≥0∞} {K : ℕ} (hg : MonotoneOn g (Icc (q 0) (q K))) : ∑ j ∈ range K, g (q j) * μ (Ioc (q j) (q (j + 1))) ≤ ∫⁻ x in Ioc (q 0) (q K), g x ∂μ`
+- `setLIntegral_Ioc_le_sum_of_monotoneOn`: `(hq : Monotone q) {g : ℝ → ℝ≥0∞} {K : ℕ} (hg : MonotoneOn g (Icc (q 0) (q K))) : ∫⁻ x in Ioc (q 0) (q K), g x ∂μ ≤ ∑ j ∈ range K, g (q (j + 1)) * μ (Ioc (q j) (q (j + 1)))`
+- `sum_le_setLIntegral_Ioc_of_antitoneOn`: `(hq : Monotone q) {g : ℝ → ℝ≥0∞} {K : ℕ} (hg : AntitoneOn g (Icc (q 0) (q K))) : ∑ j ∈ range K, g (q (j + 1)) * μ (Ioc (q j) (q (j + 1))) ≤ ∫⁻ x in Ioc (q 0) (q K), g x ∂μ`
+- `setLIntegral_Ioc_le_sum_of_antitoneOn`: `(hq : Monotone q) {g : ℝ → ℝ≥0∞} {K : ℕ} (hg : AntitoneOn g (Icc (q 0) (q K))) : ∫⁻ x in Ioc (q 0) (q K), g x ∂μ ≤ ∑ j ∈ range K, g (q j) * μ (Ioc (q j) (q (j + 1)))`
+
 ## `MechLib/RandomProjection.lean`: Random projections (Johnson–Lindenstrauss)
 
 - `stdGaussianMatrix_map_mulVec`: `{u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) : (stdGaussianMatrix κ ι).map (fun G j => ∑ i, G j i * u i) = Measure.pi fun _ : κ => gaussianReal 0 1`
@@ -554,6 +599,26 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `card_filter_eq_sum_card_image`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P (f k x) ↔ P x) (R : Finset X) (hR : ∀ x, ∃! r, r ∈ R ∧ ∃ k, f k r = x) : (Finset.univ.filter P).card = ∑ r ∈ R.filter P, (Finset.univ.image fun k => f k r).card`
 - `sum_card_image_le_card_filter`: `[Fintype X] (f : κ → X → X) (P : X → Prop) [DecidablePred P] (hP : ∀ k x, P x → P (f k x)) (R : Finset X) (hR : ∀ r ∈ R, ∀ r' ∈ R, ∀ k k', f k r = f k' r' → r = r') (hRP : ∀ r ∈ R, P r) : ∑ r ∈ R, (Finset.univ.image fun k => f k r).card ≤ (Finset.univ.filter P).card`
 - `card_image_eq_card_of_injective`: `(f : κ → X → X) (r : X) (h : Function.Injective fun k => f k r) : (Finset.univ.image fun k => f k r).card = Fintype.card κ`
+
+## `MechLib/TopValues.lean`: The top values and the ranks of exchangeable coordinates
+
+- `IsTopValues` (definition): `(x : Fin n → ℝ) (p : Fin k ↪ Fin n) : Prop`
+- `isTopValues_comp_perm`: `{x : Fin n → ℝ} (τ : Equiv.Perm (Fin n)) {p : Fin k ↪ Fin n} : IsTopValues (x ∘ τ) p ↔ IsTopValues x (p.trans τ.toEmbedding)`
+- `measurableSet_isTopValues`: `(p : Fin k ↪ Fin n) : MeasurableSet {x : Fin n → ℝ | IsTopValues x p}`
+- `IsTopValues.unique`: `{x : Fin n → ℝ} {p p' : Fin k ↪ Fin n} (h : IsTopValues x p) (h' : IsTopValues x p') : p = p'`
+- `exists_isTopValues`: `{x : Fin n → ℝ} (hx : Function.Injective x) (hk : k ≤ n) : ∃ p : Fin k ↪ Fin n, IsTopValues x p`
+- `measure_isTopValues`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) (p : Fin k ↪ Fin n) : μ {x | IsTopValues x p} = ((n.descFactorial k : ℕ) : ℝ≥0∞)⁻¹`
+- `stdGaussianPi_isTopValues`: `(p : Fin k ↪ Fin n) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | IsTopValues x p} = ((n.descFactorial k : ℕ) : ℝ≥0∞)⁻¹`
+- `measurableSet_strictAnti`: `: MeasurableSet {y : Fin k → ℝ | StrictAnti y}`
+- `pi_isTopValues_lintegral`: `(ν : Measure ℝ) [SigmaFinite ν] (p : Fin k ↪ Fin n) {A : Set (Fin k → ℝ)} (hA : MeasurableSet A) {B : Fin n → Set ℝ} (hB : ∀ q, MeasurableSet (B q)) : Measure.pi (fun _ : Fin n => ν) {x | IsTopValues x p ∧ (fun a => x (p a)) ∈ A ∧ ∀ q, q ∉ range p → x q ∈ B q} = ∫⁻ y in A ∩ {y | StrictAnti y}, ∏ q : {q // q ∉ range p}, ν (B q ∩ {t | ∀ a, t < y a}) ∂(Measure.pi fun _ : Fin k => ν)`
+- `rankAbove` (definition): `(x : Fin n → ℝ) (i : Fin n) : ℕ`
+- `rankAbove_comp_perm`: `(σ : Equiv.Perm (Fin n)) (x : Fin n → ℝ) (i : Fin n) : rankAbove (x ∘ σ) i = rankAbove x (σ i)`
+- `rankAbove_lt`: `(x : Fin n → ℝ) (i : Fin n) : rankAbove x i < n`
+- `rankAbove_injective`: `{x : Fin n → ℝ} (hx : Function.Injective x) : Function.Injective (rankAbove x)`
+- `exists_rankAbove_eq`: `{x : Fin n → ℝ} (hx : Function.Injective x) {r : ℕ} (hr : r < n) : ∃ i, rankAbove x i = r`
+- `measure_rankAbove_eq`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) (i : Fin n) {r : ℕ} (hr : r < n) : μ {x | rankAbove x i = r} = (n : ℝ≥0∞)⁻¹`
+- `pi_above_eq_lintegral`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (U : Finset (Fin n)) (hiU : i ∉ U) {A : Set ℝ} (hA : MeasurableSet A) : Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ ∀ j, j ≠ i → (x i < x j ↔ j ∈ U)} = ∫⁻ t in A, ν (Ioi t) ^ U.card * ν (Iic t) ^ (n - 1 - U.card) ∂ν`
+- `pi_rankAbove_eq_lintegral`: `(ν : Measure ℝ) [SigmaFinite ν] (i : Fin n) (r : ℕ) {A : Set ℝ} (hA : MeasurableSet A) : Measure.pi (fun _ : Fin n => ν) {x | x i ∈ A ∧ rankAbove x i = r} = (n - 1).choose r * ∫⁻ t in A, ν (Ioi t) ^ r * ν (Iic t) ^ (n - 1 - r) ∂ν`
 
 ## `MechLib/TrigBounds.lean`: Rational brackets for arcsin, sine, cosine and √(2π)
 
