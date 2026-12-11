@@ -52,6 +52,7 @@ import MechLib.ThresholdCounts
 import MechLib.SortedLaw
 import MechLib.RankIntervals
 import MechLib.StateSets
+import MechLib.WedgeMoments
 
 /-!
 # MechLib

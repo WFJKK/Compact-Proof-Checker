@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-610 declarations in 53 files.
+617 declarations in 54 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -777,6 +777,16 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `ArcsinBound` (definition): `(d p q : ℝ) (m : ℤ) (r : ℝ) : Prop`
 - `le_arcsin_of_arcsinBound`: `{d p q : ℝ} {m : ℤ} {r : ℝ} (hp : 0 < p) (hq : 0 < q) (hcs : d ^ 2 ≤ p * q) (h : ArcsinBound d p q m r) : m * (π / 2) + r ≤ arcsin (d / (√p * √q))`
 - `le_arcsin_corr_of_arcsinBound`: `{ι : Type*} [Fintype ι] {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {m : ℤ} {r : ℝ} (h : ArcsinBound (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) m r) : m * (π / 2) + r ≤ arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))`
+
+## `MechLib/WedgeMoments.lean`: Second moments on sectors of the plane
+
+- `lintegral_sq_gaussianReal`: `: ∫⁻ y, ENNReal.ofReal (y ^ 2) ∂(gaussianReal 0 1) = 1`
+- `integral_sq_cos_sin`: `(w₁ w₂ a b : ℝ) : ∫ θ in a..b, (w₁ * cos θ + w₂ * sin θ) ^ 2 = (w₁ ^ 2 + w₂ ^ 2) * (b - a) / 2 + (w₁ ^ 2 - w₂ ^ 2) * (sin b * cos b - sin a * cos a) / 2 + w₁ * w₂ * (sin b ^ 2 - sin a ^ 2)`
+- `setLIntegral_Ioo_sq_cos_sin`: `(w₁ w₂ : ℝ) {a b : ℝ} (hab : a ≤ b) : ∫⁻ θ in Ioo a b, ENNReal.ofReal ((w₁ * cos θ + w₂ * sin θ) ^ 2) = ENNReal.ofReal ((w₁ ^ 2 + w₂ ^ 2) * (b - a) / 2 + (w₁ ^ 2 - w₂ ^ 2) * (sin b * cos b - sin a * cos a) / 2 + w₁ * w₂ * (sin b ^ 2 - sin a ^ 2))`
+- `lintegral_sq_prod_cone`: `{S : Set (ℝ × ℝ)} (hS : MeasurableSet S) {I : Set ℝ} (hI : MeasurableSet I) (h : ∀ r : ℝ, 0 < r → ∀ θ ∈ Ioo (-π) π, ((r * cos θ, r * sin θ) ∈ S ↔ θ ∈ I)) (w₁ w₂ : ℝ) : ∫⁻ p in S, ENNReal.ofReal ((w₁ * p.1 + w₂ * p.2) ^ 2) ∂((gaussianReal 0 1).prod (gaussianReal 0 1)) = (∫⁻ θ in I ∩ Ioo (-π) π, ENNReal.ofReal ((w₁ * cos θ + w₂ * sin θ) ^ 2)) / ENNReal.ofReal π`
+- `lintegral_sq_prod_sector`: `{S : Set (ℝ × ℝ)} (hS : MeasurableSet S) {θ₁ θ₂ : ℝ} (h1 : -π ≤ θ₁) (h12 : θ₁ ≤ θ₂) (h2 : θ₂ ≤ π) (h : ∀ r : ℝ, 0 < r → ∀ θ ∈ Ioo (-π) π, ((r * cos θ, r * sin θ) ∈ S ↔ θ ∈ Ioo θ₁ θ₂)) (w₁ w₂ : ℝ) : ∫⁻ p in S, ENNReal.ofReal ((w₁ * p.1 + w₂ * p.2) ^ 2) ∂((gaussianReal 0 1).prod (gaussianReal 0 1)) = ENNReal.ofReal (((w₁ ^ 2 + w₂ ^ 2) * (θ₂ - θ₁) / 2 + (w₁ ^ 2 - w₂ ^ 2) * (sin θ₂ * cos θ₂ - sin θ₁ * cos θ₁) / 2 + w₁ * w₂ * (sin θ₂ ^ 2 - sin θ₁ ^ 2)) / π)`
+- `lintegral_sq_prod_wedge`: `{α : ℝ} (h0 : 0 ≤ α) (hπ : α ≤ π) (w₁ w₂ : ℝ) : ∫⁻ p in {p : ℝ × ℝ | 0 < p.1 ∧ 0 < cos α * p.1 + sin α * p.2}, ENNReal.ofReal ((w₁ * p.1 + w₂ * p.2) ^ 2) ∂((gaussianReal 0 1).prod (gaussianReal 0 1)) = ENNReal.ofReal (((w₁ ^ 2 + w₂ ^ 2) * (π - α) / 2 + (w₁ ^ 2 - w₂ ^ 2) * (sin α * cos α) / 2 + w₁ * w₂ * sin α ^ 2) / π)`
+- `lintegral_sq_pi_two_sector`: `{S : Set (ℝ × ℝ)} (hS : MeasurableSet S) {θ₁ θ₂ : ℝ} (h1 : -π ≤ θ₁) (h12 : θ₁ ≤ θ₂) (h2 : θ₂ ≤ π) (h : ∀ r : ℝ, 0 < r → ∀ θ ∈ Ioo (-π) π, ((r * cos θ, r * sin θ) ∈ S ↔ θ ∈ Ioo θ₁ θ₂)) (w₁ w₂ : ℝ) : ∫⁻ x in {x : Fin 2 → ℝ | (x 0, x 1) ∈ S}, ENNReal.ofReal ((w₁ * x 0 + w₂ * x 1) ^ 2) ∂(Measure.pi fun _ : Fin 2 => gaussianReal 0 1) = ENNReal.ofReal (((w₁ ^ 2 + w₂ ^ 2) * (θ₂ - θ₁) / 2 + (w₁ ^ 2 - w₂ ^ 2) * (sin θ₂ * cos θ₂ - sin θ₁ * cos θ₁) / 2 + w₁ * w₂ * (sin θ₂ ^ 2 - sin θ₁ ^ 2)) / π)`
 
 ## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
 
