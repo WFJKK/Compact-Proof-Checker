@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-428 declarations in 35 files.
+464 declarations in 37 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -487,6 +487,32 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `spread_add`: `{u v : J → ℝ} {D E : ℝ} (hu : ∀ i j, u i - u j ≤ D) (hv : ∀ i j, v i - v j ≤ E) (i j : J) : (u i + v i) - (u j + v j) ≤ D + E`
 - `spread_smul`: `{u : J → ℝ} {D : ℝ} (hu : ∀ i j, u i - u j ≤ D) (c : ℝ) (i j : J) : c * u i - c * u j ≤ |c| * D`
 
+## `MechLib/SimplicialCones.lean`: Probabilities of cones in three dimensions, from their rays
+
+- `cross3` (definition): `(a b : Fin 3 → ℝ) : Fin 3 → ℝ`
+- `det3` (definition): `(a b c : Fin 3 → ℝ) : ℝ`
+- `openCone3` (definition): `(a b c : Fin 3 → ℝ) : Set (Fin 3 → ℝ)`
+- `det3_eq`: `(a b c : Fin 3 → ℝ) : det3 a b c = a 0 * (b 1 * c 2 - b 2 * c 1) + a 1 * (b 2 * c 0 - b 0 * c 2) + a 2 * (b 0 * c 1 - b 1 * c 0)`
+- `det3_rotate`: `(a b c : Fin 3 → ℝ) : det3 b c a = det3 a b c`
+- `det3_swap`: `(a b c : Fin 3 → ℝ) : det3 a c b = -det3 a b c`
+- `det3_self_left`: `(a b : Fin 3 → ℝ) : det3 a b a = 0`
+- `det3_self_right`: `(a b : Fin 3 → ℝ) : det3 a b b = 0`
+- `sum_cross3_mul`: `(a b y : Fin 3 → ℝ) : ∑ i, cross3 a b i * y i = det3 y a b`
+- `det3_smul_eq`: `(a b c x : Fin 3 → ℝ) : det3 a b c • x = (∑ i, cross3 b c i * x i) • a + (∑ i, cross3 c a i * x i) • b + (∑ i, cross3 a b i * x i) • c`
+- `det3_smul_eq_dual`: `(a b c f : Fin 3 → ℝ) : det3 a b c • f = (∑ i, f i * a i) • cross3 b c + (∑ i, f i * b i) • cross3 c a + (∑ i, f i * c i) • cross3 a b`
+- `nonneg_of_mem_openCone3`: `(ha : 0 ≤ ∑ i, f i * a i) (hb : 0 ≤ ∑ i, f i * b i) (hc : 0 ≤ ∑ i, f i * c i) (hx : x ∈ openCone3 a b c) : 0 ≤ ∑ i, f i * x i`
+- `pos_of_mem_openCone3`: `(hdet : det3 a b c ≠ 0) (hf : f ≠ 0) (ha : 0 ≤ ∑ i, f i * a i) (hb : 0 ≤ ∑ i, f i * b i) (hc : 0 ≤ ∑ i, f i * c i) (hx : x ∈ openCone3 a b c) : 0 < ∑ i, f i * x i`
+- `openCone3_eq`: `(hdet : 0 < det3 a b c) : openCone3 a b c = {x | 0 < ∑ i, cross3 b c i * x i ∧ 0 < ∑ i, cross3 c a i * x i ∧ 0 < ∑ i, cross3 a b i * x i}`
+- `cross3_ne_zero_of_det3`: `(hdet : det3 a b c ≠ 0) : cross3 b c ≠ 0 ∧ cross3 c a ≠ 0 ∧ cross3 a b ≠ 0`
+- `measurableSet_openCone3`: `(hdet : 0 < det3 a b c) : MeasurableSet (openCone3 a b c)`
+- `disjoint_openCone3`: `(hdet' : det3 a' b' c' ≠ 0) (hf : f ≠ 0) (h : 0 ≤ ∑ i, f i * a i ∧ 0 ≤ ∑ i, f i * b i ∧ 0 ≤ ∑ i, f i * c i) (h' : ∑ i, f i * a' i ≤ 0 ∧ ∑ i, f i * b' i ≤ 0 ∧ ∑ i, f i * c' i ≤ 0) : Disjoint (openCone3 a b c) (openCone3 a' b' c')`
+- `pairwise_disjoint_fan`: `(o : Fin 3 → ℝ) (v : ℕ → Fin 3 → ℝ) (k : ℕ) (h : ∀ i j, i < j → j ≤ k → 0 < det3 o (v i) (v j)) : ((Finset.range k : Finset ℕ) : Set ℕ).PairwiseDisjoint fun i => openCone3 o (v i) (v (i + 1))`
+- `stdGaussianPi_real_openCone3`: `(hdet : 0 < det3 a b c) : (Measure.pi fun _ : Fin 3 => gaussianReal 0 1).real (openCone3 a b c) = 1 / 8 + (arcsin ((∑ i, cross3 b c i * cross3 c a i) / (√(∑ i, cross3 b c i ^ 2) * √(∑ i, cross3 c a i ^ 2))) + arcsin ((∑ i, cross3 b c i * cross3 a b i) / (√(∑ i, cross3 b c i ^ 2) * √(∑ i, cross3 a b i ^ 2))) + arcsin ((∑ i, cross3 c a i * cross3 a b i) / (√(∑ i, cross3 c a i ^ 2) * √(∑ i, cross3 a b i ^ 2)))) / (4 * π)`
+- `le_stdGaussianPi_real_three_of_arcsinBound`: `{ι : Type*} [Fintype ι] {u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) {m₁ m₂ m₃ : ℤ} {r₁ r₂ r₃ : ℝ} (h₁ : ArcsinBound (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) m₁ r₁) (h₂ : ArcsinBound (∑ i, u i * w i) (∑ i, u i ^ 2) (∑ i, w i ^ 2) m₂ r₂) (h₃ : ArcsinBound (∑ i, v i * w i) (∑ i, v i ^ 2) (∑ i, w i ^ 2) m₃ r₃) : 1 / 8 + ((m₁ + m₂ + m₃ : ℤ) : ℝ) / 8 + (r₁ + r₂ + r₃) / (4 * π) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i}`
+- `le_stdGaussianPi_real_openCone3`: `(hdet : 0 < det3 a b c) {m₁ m₂ m₃ : ℤ} {r₁ r₂ r₃ : ℝ} (h₁ : ArcsinBound (∑ i, cross3 b c i * cross3 c a i) (∑ i, cross3 b c i ^ 2) (∑ i, cross3 c a i ^ 2) m₁ r₁) (h₂ : ArcsinBound (∑ i, cross3 b c i * cross3 a b i) (∑ i, cross3 b c i ^ 2) (∑ i, cross3 a b i ^ 2) m₂ r₂) (h₃ : ArcsinBound (∑ i, cross3 c a i * cross3 a b i) (∑ i, cross3 c a i ^ 2) (∑ i, cross3 a b i ^ 2) m₃ r₃) : 1 / 8 + ((m₁ + m₂ + m₃ : ℤ) : ℝ) / 8 + (r₁ + r₂ + r₃) / (4 * π) ≤ (Measure.pi fun _ : Fin 3 => gaussianReal 0 1).real (openCone3 a b c)`
+- `le_stdGaussianPi_real_openCone3_rat`: `(hdet : 0 < det3 a b c) {m₁ m₂ m₃ : ℤ} {r₁ r₂ r₃ : ℝ} (h₁ : ArcsinBound (∑ i, cross3 b c i * cross3 c a i) (∑ i, cross3 b c i ^ 2) (∑ i, cross3 c a i ^ 2) m₁ r₁) (h₂ : ArcsinBound (∑ i, cross3 b c i * cross3 a b i) (∑ i, cross3 b c i ^ 2) (∑ i, cross3 a b i ^ 2) m₂ r₂) (h₃ : ArcsinBound (∑ i, cross3 c a i * cross3 a b i) (∑ i, cross3 c a i ^ 2) (∑ i, cross3 a b i ^ 2) m₃ r₃) : 1 / 8 + ((m₁ + m₂ + m₃ : ℤ) : ℝ) / 8 + (r₁ + r₂ + r₃) / (4 * (if 0 ≤ r₁ + r₂ + r₃ then (3.141593 : ℝ) else 3.141592)) ≤ (Measure.pi fun _ : Fin 3 => gaussianReal 0 1).real (openCone3 a b c)`
+- `sum_le_stdGaussianPi_real_of_openCone3`: `{κ : Type*} {s : Finset κ} {a b c : κ → Fin 3 → ℝ} {S : Set (Fin 3 → ℝ)} (hdet : ∀ k ∈ s, 0 < det3 (a k) (b k) (c k)) (hd : (s : Set κ).PairwiseDisjoint fun k => openCone3 (a k) (b k) (c k)) (hS : ∀ k ∈ s, openCone3 (a k) (b k) (c k) ⊆ S) : ∑ k ∈ s, (Measure.pi fun _ : Fin 3 => gaussianReal 0 1).real (openCone3 (a k) (b k) (c k)) ≤ (Measure.pi fun _ : Fin 3 => gaussianReal 0 1).real S`
+
 ## `MechLib/Softmax.lean`: Softmax
 
 - `softmax` (definition): `(s : Finset ι) (z : ι → ℝ) (i : ι) : ℝ`
@@ -541,6 +567,22 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `le_arcsin_of_cert`: `{d p q s : ℝ} (hp : 0 < p) (hq : 0 < q) (hcs : d ^ 2 ≤ p * q) (h : ArcsinCert d p q s) : s ≤ arcsin (d / (√p * √q))`
 - `le_arcsin_corr_of_cert`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {s : ℝ} (h : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s) : s ≤ arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))`
 - `div_four_pi_ge`: `(S : ℝ) : S / (4 * (if 0 ≤ S then (3.141593 : ℝ) else 3.141592)) ≤ S / (4 * π)`
+
+## `MechLib/TrigTaylor.lean`: Taylor brackets for sine and cosine, and arcsine bounds on all of `[-1, 1]`
+
+- `sinTaylor` (definition): `(n : ℕ) (x : ℝ) : ℝ`
+- `cosTaylor` (definition): `(n : ℕ) (x : ℝ) : ℝ`
+- `sinTaylor_two_mul_le_sin`: `(h0 : 0 ≤ x) (h1 : x ≤ 1) (k : ℕ) : sinTaylor (2 * k) x ≤ sin x`
+- `sin_le_sinTaylor_two_mul_add_one`: `(h0 : 0 ≤ x) (h1 : x ≤ 1) (k : ℕ) : sin x ≤ sinTaylor (2 * k + 1) x`
+- `cosTaylor_two_mul_le_cos`: `(h0 : 0 ≤ x) (h1 : x ≤ 1) (k : ℕ) : cosTaylor (2 * k) x ≤ cos x`
+- `cos_le_cosTaylor_two_mul_add_one`: `(h0 : 0 ≤ x) (h1 : x ≤ 1) (k : ℕ) : cos x ≤ cosTaylor (2 * k + 1) x`
+- `sinTaylor_five`: `(x : ℝ) : sinTaylor 5 x = x - x ^ 3 / 6 + x ^ 5 / 120 - x ^ 7 / 5040 + x ^ 9 / 362880`
+- `sinTaylor_six`: `(x : ℝ) : sinTaylor 6 x = x - x ^ 3 / 6 + x ^ 5 / 120 - x ^ 7 / 5040 + x ^ 9 / 362880 - x ^ 11 / 39916800`
+- `cosTaylor_five`: `(x : ℝ) : cosTaylor 5 x = 1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720 + x ^ 8 / 40320`
+- `cosTaylor_six`: `(x : ℝ) : cosTaylor 6 x = 1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720 + x ^ 8 / 40320 - x ^ 10 / 3628800`
+- `ArcsinBound` (definition): `(d p q : ℝ) (m : ℤ) (r : ℝ) : Prop`
+- `le_arcsin_of_arcsinBound`: `{d p q : ℝ} {m : ℤ} {r : ℝ} (hp : 0 < p) (hq : 0 < q) (hcs : d ^ 2 ≤ p * q) (h : ArcsinBound d p q m r) : m * (π / 2) + r ≤ arcsin (d / (√p * √q))`
+- `le_arcsin_corr_of_arcsinBound`: `{ι : Type*} [Fintype ι] {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {m : ℤ} {r : ℝ} (h : ArcsinBound (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) m r) : m * (π / 2) + r ≤ arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))`
 
 ## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
 

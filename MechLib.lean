@@ -34,6 +34,8 @@ import MechLib.Convolution
 import MechLib.Poincare
 import MechLib.RandomProjection
 import MechLib.Pinsker
+import MechLib.TrigTaylor
+import MechLib.SimplicialCones
 
 /-!
 # MechLib
