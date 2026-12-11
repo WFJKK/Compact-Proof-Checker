@@ -66,3 +66,4 @@ import CompactCheck.Normal
 import CompactCheck.SpecReal
 import CompactCheck.SpecWrong
 import CompactCheck.SpecWrongReal
+import CompactCheck.Kit
