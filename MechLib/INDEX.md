@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-410 declarations in 32 files.
+419 declarations in 34 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -402,6 +402,21 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `measure_isTopTwo`: `{μ : Measure (Fin n → ℝ)} [IsProbabilityMeasure μ] (hperm : ∀ σ : Equiv.Perm (Fin n), μ.map (fun x => x ∘ σ) = μ) (hties : ∀ i j : Fin n, i ≠ j → μ {x | x i = x j} = 0) {i j : Fin n} (hij : i ≠ j) : μ {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
 - `stdGaussianPi_tie_null`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | x i = x j} = 0`
 - `stdGaussianPi_isTopTwo`: `{i j : Fin n} (hij : i ≠ j) : (Measure.pi fun _ : Fin n => gaussianReal 0 1) {x | IsTopTwo x i j} = ((n * (n - 1) : ℕ) : ℝ≥0∞)⁻¹`
+
+## `MechLib/Poincare.lean`: The variance of a Lipschitz function of normal inputs (Poincaré)
+
+- `lintegral_sq_sum_mul_stdGaussianPi`: `(c : ι → ℝ) : ∫⁻ y, ENNReal.ofReal ((∑ i, c i * y i) ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = ENNReal.ofReal (∑ i, c i ^ 2)`
+- `lintegral_sq_fderiv_stdGaussianPi`: `[DecidableEq ι] (f : (ι → ℝ) → ℝ) (x : ι → ℝ) : ∫⁻ y, ENNReal.ofReal ((fderiv ℝ f x y) ^ 2) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = ENNReal.ofReal (∑ i, (fderiv ℝ f x (Pi.single i 1)) ^ 2)`
+- `lintegral_comp_deriv_path_eq`: `{f : (ι → ℝ) → ℝ} (hdiff : ∀ᵐ x ∂(Measure.pi fun _ : ι => gaussianReal 0 1), DifferentiableAt ℝ f x) {G : ℝ → ℝ≥0∞} (hG : Measurable G) (θ : ℝ) : ∫⁻ p, G (deriv (fun θ => f (fun i => p.1 i * sin θ + p.2 i * cos θ)) θ) ∂((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1)) = ∫⁻ q, G (fderiv ℝ f q.1 q.2) ∂((Measure.pi fun _ : ι => gaussianReal 0 1).prod (Measure.pi fun _ : ι => gaussianReal 0 1))`
+- `ofReal_sq_sub_le_path`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) (x y : ι → ℝ) : ENNReal.ofReal ((f x - f y) ^ 2) ≤ ENNReal.ofReal (π / 2) * ∫⁻ θ in Ioc 0 (π / 2), ENNReal.ofReal ((deriv (fun θ => f (fun i => x i * sin θ + y i * cos θ)) θ) ^ 2)`
+- `variance_le_pi_sq_div_eight_mul_integral_sum_sq_fderiv`: `[DecidableEq ι] {f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : Var[f; Measure.pi fun _ : ι => gaussianReal 0 1] ≤ π ^ 2 / 8 * ∫ x, ∑ i, (fderiv ℝ f x (Pi.single i 1)) ^ 2 ∂(Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `variance_le_of_lipschitz`: `{f : (ι → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L) (hf : ∀ x y, |f x - f y| ≤ L * √(∑ i, (x i - y i) ^ 2)) : Var[f; Measure.pi fun _ : ι => gaussianReal 0 1] ≤ π ^ 2 * L ^ 2 / 8`
+
+## `MechLib/RandomProjection.lean`: Random projections (Johnson–Lindenstrauss)
+
+- `stdGaussianMatrix_map_mulVec`: `{u : ι → ℝ} (hu : ∑ i, u i ^ 2 = 1) : (stdGaussianMatrix κ ι).map (fun G j => ∑ i, G j i * u i) = Measure.pi fun _ : κ => gaussianReal 0 1`
+- `stdGaussianMatrix_real_le_sum_sq_mulVec_le`: `{x : ι → ℝ} (hx : x ≠ 0) {ε : ℝ} (hε : 0 ≤ ε) : (stdGaussianMatrix κ ι).real {G | (Fintype.card κ : ℝ) * (1 + ε) * ∑ i, x i ^ 2 ≤ ∑ j, (∑ i, G j i * x i) ^ 2} ≤ (√((1 + ε) * rexp (-ε))) ^ Fintype.card κ`
+- `stdGaussianMatrix_real_sum_sq_mulVec_le_le`: `{x : ι → ℝ} (hx : x ≠ 0) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) : (stdGaussianMatrix κ ι).real {G | ∑ j, (∑ i, G j i * x i) ^ 2 ≤ (Fintype.card κ : ℝ) * (1 - ε) * ∑ i, x i ^ 2} ≤ (√((1 - ε) * rexp ε)) ^ Fintype.card κ`
 
 ## `MechLib/ReLU.lean`: ReLU
 

@@ -31,6 +31,8 @@ import MechLib.Concentration
 import MechLib.Normalization
 import MechLib.Rotary
 import MechLib.Convolution
+import MechLib.Poincare
+import MechLib.RandomProjection
 
 /-!
 # MechLib
