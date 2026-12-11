@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-354 declarations in 29 files.
+368 declarations in 29 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -191,6 +191,14 @@ heading, to `MechLib/INDEX.md`.
 - `stdGaussianPi_real_split`: `{w : ι → ℝ} (hw : w ≠ 0) (S : Set (ι → ℝ)) : (Measure.pi fun _ : ι => gaussianReal 0 1).real S = (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | 0 < ∑ i, w i * x i}) + (Measure.pi fun _ : ι => gaussianReal 0 1).real (S ∩ {x | ∑ i, w i * x i < 0})`
 - `stdGaussianPi_real_forall_pos_of_three`: `{κ : Type*} [DecidableEq κ] {A : κ → ι → ℝ} {t : Finset κ} {a b c : κ} (ha : a ∈ t) (hb : b ∈ t) (hc : c ∈ t) (hA : A a ≠ 0) (hB : A b ≠ 0) (hC : A c ≠ 0) (Y : κ → κ → ℝ) (hY : ∀ k ∈ t, k ∉ ({a, b, c} : Finset κ) → (∀ j ∈ ({a, b, c} : Finset κ), 0 ≤ Y k j) ∧ (∃ j ∈ ({a, b, c} : Finset κ), 0 < Y k j) ∧ ∀ i, ∑ j ∈ ({a, b, c} : Finset κ), Y k j * A j i = A k i) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ t, 0 < ∑ i, A j i * x i} = 1 / 8 + (arcsin ((∑ i, A a i * A b i) / (√(∑ i, A a i ^ 2) * √(∑ i, A b i ^ 2))) + arcsin ((∑ i, A a i * A c i) / (√(∑ i, A a i ^ 2) * √(∑ i, A c i ^ 2))) + arcsin ((∑ i, A b i * A c i) / (√(∑ i, A b i ^ 2) * √(∑ i, A c i ^ 2)))) / (4 * π)`
 - `stdGaussianPi_cone_eq_volume_div`: `{C : Set (ι → ℝ)} (hC : MeasurableSet C) (hcone : IsPosCone C) : (Measure.pi fun _ : ι => gaussianReal 0 1) C = volume (C ∩ {x | ∑ i, x i ^ 2 < 1}) / volume {x : ι → ℝ | ∑ i, x i ^ 2 < 1}`
+- `le_stdGaussianPi_real_three`: `{u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) {s₁ s₂ s₃ : ℝ} (h₁ : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s₁) (h₂ : ArcsinCert (∑ i, u i * w i) (∑ i, u i ^ 2) (∑ i, w i ^ 2) s₂) (h₃ : ArcsinCert (∑ i, v i * w i) (∑ i, v i ^ 2) (∑ i, w i ^ 2) s₃) : 1 / 8 + (s₁ + s₂ + s₃) / (4 * π) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i}`
+- `le_stdGaussianPi_real_three_rat`: `{u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) {s₁ s₂ s₃ : ℝ} (h₁ : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s₁) (h₂ : ArcsinCert (∑ i, u i * w i) (∑ i, u i ^ 2) (∑ i, w i ^ 2) s₂) (h₃ : ArcsinCert (∑ i, v i * w i) (∑ i, v i ^ 2) (∑ i, w i ^ 2) s₃) : 1 / 8 + (s₁ + s₂ + s₃) / (4 * (if 0 ≤ s₁ + s₂ + s₃ then (3.141593 : ℝ) else 3.141592)) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i}`
+- `le_stdGaussianPi_real_forall_pos_of_three_rat`: `{κ : Type*} [DecidableEq κ] {A : κ → ι → ℝ} {t : Finset κ} {a b c : κ} (ha : a ∈ t) (hb : b ∈ t) (hc : c ∈ t) (hA : A a ≠ 0) (hB : A b ≠ 0) (hC : A c ≠ 0) (Y : κ → κ → ℝ) (hY : ∀ k ∈ t, k ∉ ({a, b, c} : Finset κ) → (∀ j ∈ ({a, b, c} : Finset κ), 0 ≤ Y k j) ∧ (∃ j ∈ ({a, b, c} : Finset κ), 0 < Y k j) ∧ ∀ i, ∑ j ∈ ({a, b, c} : Finset κ), Y k j * A j i = A k i) {s₁ s₂ s₃ : ℝ} (h₁ : ArcsinCert (∑ i, A a i * A b i) (∑ i, A a i ^ 2) (∑ i, A b i ^ 2) s₁) (h₂ : ArcsinCert (∑ i, A a i * A c i) (∑ i, A a i ^ 2) (∑ i, A c i ^ 2) s₂) (h₃ : ArcsinCert (∑ i, A b i * A c i) (∑ i, A b i ^ 2) (∑ i, A c i ^ 2) s₃) : 1 / 8 + (s₁ + s₂ + s₃) / (4 * (if 0 ≤ s₁ + s₂ + s₃ then (3.141593 : ℝ) else 3.141592)) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ t, 0 < ∑ i, A j i * x i}`
+- `integral_relu_stdGaussianPi`: `{u : ι → ℝ} (hu : u ≠ 0) : ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = √(∑ i, u i ^ 2) / √(2 * π)`
+- `le_integral_relu_stdGaussianPi`: `{u : ι → ℝ} (hu : u ≠ 0) {r : ℝ} (hr0 : 0 ≤ r) (hr : r ^ 2 ≤ ∑ i, u i ^ 2) : r / 2.5067 ≤ ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)`
+- `integral_relu_stdGaussianPi_le`: `{u : ι → ℝ} (hu : u ≠ 0) {R : ℝ} (hR0 : 0 ≤ R) (hR : ∑ i, u i ^ 2 ≤ R ^ 2) : ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ R / 2.5066`
+- `integral_relu_mul_relu_stdGaussianPi_arcsin`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) : ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) = (∑ i, u i * v i) / 4 + (√((∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2) + arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) * ∑ i, u i * v i) / (2 * π)`
+- `integral_relu_mul_relu_stdGaussianPi_mem`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {sLo sHi φLo φHi : ℝ} (hsLo0 : 0 ≤ sLo) (hsLo : sLo ^ 2 ≤ (∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2) (hsHi0 : 0 ≤ sHi) (hsHi : (∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2 ≤ sHi ^ 2) (hφLo : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) φLo) (hφHi : ArcsinCert (-∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) (-φHi)) : (∑ i, u i * v i) / 4 + max (sLo + (if 0 ≤ ∑ i, u i * v i then φLo * ∑ i, u i * v i else φHi * ∑ i, u i * v i)) 0 / (2 * 3.141593) ≤ ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ∧ ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ (∑ i, u i * v i) / 4 + (sHi + (if 0 ≤ ∑ i, u i * v i then φHi * ∑ i, u i * v i else φLo * ∑ i, u i * v i)) / (2 * 3.141592)`
 
 ## `MechLib/GaussianLinear.lean`: Normal inputs through a linear layer
 
@@ -297,6 +305,8 @@ heading, to `MechLib/INDEX.md`.
 - `relu_integral_le_integral_relu`: `{X : Ω → ℝ} (hX : Integrable X μ) : relu (μ[X]) ≤ ∫ ω, relu (X ω) ∂μ`
 - `integral_mul_integral_le_integral_mul`: `{α : Type*} [MeasurableSpace α] {ν : Measure α} [IsProbabilityMeasure ν] {f g : α → ℝ} (hf : Measurable f) (hg : Measurable g) {C D : ℝ} (hfC : ∀ x, |f x| ≤ C) (hgD : ∀ x, |g x| ≤ D) (hfg : ∀ x y, 0 ≤ (f x - f y) * (g x - g y)) : (∫ x, f x ∂ν) * (∫ x, g x ∂ν) ≤ ∫ x, f x * g x ∂ν`
 - `measureReal_prod_eq_integral`: `{α β : Type*} [MeasurableSpace α] [MeasurableSpace β] {μ : Measure α} {ν : Measure β} [IsFiniteMeasure ν] {s : Set (α × β)} (hs : MeasurableSet s) : (μ.prod ν).real s = ∫ x, ν.real (Prod.mk x ⁻¹' s) ∂μ`
+- `sq_integral_div_le_measureReal_pos`: `[IsProbabilityMeasure μ] {M : Ω → ℝ} (hm : Measurable M) (hM : MemLp M 2 μ) (h : 0 < μ[M]) : μ[M] ^ 2 / μ[fun ω => M ω ^ 2] ≤ μ.real {ω | 0 < M ω}`
+- `div_le_measureReal_pos_of_moments`: `[IsProbabilityMeasure μ] {M : Ω → ℝ} (hm : Measurable M) (hM : MemLp M 2 μ) {m Q : ℝ} (hm0 : 0 < m) (hmean : m ≤ μ[M]) (hsecond : μ[fun ω => M ω ^ 2] ≤ Q) : m ^ 2 / Q ≤ μ.real {ω | 0 < M ω}`
 
 ## `MechLib/NormalDensity.lean`: The standard normal density: integrals, ReLU moments and bounds on Φ
 
@@ -457,6 +467,10 @@ heading, to `MechLib/INDEX.md`.
 - `arcsin_le_of_le_poly`: `{r x : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 3 / 2) (hx1 : -1 ≤ x) (h : x ≤ r - r ^ 3 / 6) : arcsin x ≤ r`
 - `sqrt_two_pi_bounds`: `: (2.5066 : ℝ) < √(2 * π) ∧ √(2 * π) < 2.5067`
 - `le_cos_iff_mem_Icc_arccos`: `{c θ : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) (hθ : θ ∈ Ioo (-π) π) : c ≤ cos θ ↔ θ ∈ Icc (-arccos c) (arccos c)`
+- `ArcsinCert` (definition): `(d p q s : ℝ) : Prop`
+- `le_arcsin_of_cert`: `{d p q s : ℝ} (hp : 0 < p) (hq : 0 < q) (hcs : d ^ 2 ≤ p * q) (h : ArcsinCert d p q s) : s ≤ arcsin (d / (√p * √q))`
+- `le_arcsin_corr_of_cert`: `{u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {s : ℝ} (h : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s) : s ≤ arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))`
+- `div_four_pi_ge`: `(S : ℝ) : S / (4 * (if 0 ≤ S then (3.141593 : ℝ) else 3.141592)) ≤ S / (4 * π)`
 
 ## `MechLib/WeightedAverage.lean`: Weighted sums and weighted averages
 

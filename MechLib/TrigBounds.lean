@@ -3,6 +3,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Algebra.Order.Chebyshev
 
 /-!
 # Rational brackets for arcsin, sine, cosine and √(2π)
@@ -21,11 +22,20 @@ rationals.
   `3.141592 < π < 3.141593` (`Real.pi_gt_d6`, `Real.pi_lt_d6`; more digits up to `Real.pi_gt_d20`).
 * Where the cosine is at least `c`, for `0 < c ≤ 1`: on `(-π, π)`, `c ≤ cos θ` exactly when
   `-arccos c ≤ θ ≤ arccos c` (`le_cos_iff_mem_Icc_arccos`).
+* An arcsine of a correlation from below, with no square root: `ArcsinCert d p q s` is a test in
+  additions, products and comparisons (by the sign of `s`, `d ≥ 0` and `g(s)² p q ≤ d²`, or a
+  bound on `d²`), and it gives `s ≤ arcsin (d / (√p √q))` (`le_arcsin_of_cert`); for vectors,
+  `s ≤ arcsin (⟨u, v⟩ / (‖u‖ ‖v‖))` (`le_arcsin_corr_of_cert`). For an upper end, certify `-s`
+  for `-d`.
+* `π` out of a quotient: `S / (4 * 3.141593)` or `S / (4 * 3.141592)`, by the sign of `S`, is at
+  most `S / (4π)` (`div_four_pi_ge`).
 -/
 
 namespace MechLib
 
 open Real Set
+
+variable {ι : Type*} [Fintype ι]
 
 /-- `cos x ≤ 1 - x²/2 + x⁴/24` for every real `x`. -/
 theorem cos_le_one_sub_sq_div_two_add (x : ℝ) : cos x ≤ 1 - x ^ 2 / 2 + x ^ 4 / 24 := by
@@ -136,5 +146,88 @@ theorem le_cos_iff_mem_Icc_arccos {c θ : ℝ} (hc0 : 0 < c) (hc1 : c ≤ 1) (h�
   · intro h
     have := Real.cos_le_cos_of_nonneg_of_le_pi ht0 (Real.arccos_le_pi c) h
     linarith
+
+/-- A certificate, in additions, products and comparisons only, that
+    `s ≤ arcsin (d / (√p * √q))`. -/
+def ArcsinCert (d p q s : ℝ) : Prop :=
+  (0 ≤ s ∧ s ≤ 3 / 2 ∧ 0 ≤ d ∧ (s - s ^ 3 / 6 + s ^ 5 / 120) ^ 2 * (p * q) ≤ d ^ 2) ∨
+    (s < 0 ∧ -(3 / 2) ≤ s ∧ (0 ≤ d ∨ d ^ 2 ≤ (-s - (-s) ^ 3 / 6) ^ 2 * (p * q)))
+
+theorem le_arcsin_of_cert {d p q s : ℝ} (hp : 0 < p) (hq : 0 < q) (hcs : d ^ 2 ≤ p * q)
+    (h : ArcsinCert d p q s) : s ≤ arcsin (d / (√p * √q)) := by
+  have hpq : 0 < p * q := mul_pos hp hq
+  have hsq : √p * √q = √(p * q) := (Real.sqrt_mul hp.le q).symm
+  have hspos : 0 < √(p * q) := Real.sqrt_pos.mpr hpq
+  set ρ := d / (√p * √q) with hρ
+  have hρ2 : ρ ^ 2 = d ^ 2 / (p * q) := by
+    rw [hρ, hsq, div_pow, Real.sq_sqrt hpq.le]
+  have hρsq_le : ρ ^ 2 ≤ 1 := by
+    rw [hρ2, div_le_one hpq]
+    exact hcs
+  have hρ1 : ρ ≤ 1 := by nlinarith [sq_nonneg (ρ - 1)]
+  have hρm1 : -1 ≤ ρ := by nlinarith [sq_nonneg (ρ + 1)]
+  -- a bound on ρ ^ 2 from a bound on d ^ 2
+  have key : ∀ g : ℝ, g ^ 2 * (p * q) ≤ d ^ 2 → g ^ 2 ≤ ρ ^ 2 := by
+    intro g hg
+    rw [hρ2, le_div_iff₀ hpq]
+    exact hg
+  have key' : ∀ g : ℝ, d ^ 2 ≤ g ^ 2 * (p * q) → ρ ^ 2 ≤ g ^ 2 := by
+    intro g hg
+    rw [hρ2, div_le_iff₀ hpq]
+    exact hg
+  have hρ_nonneg : 0 ≤ d → 0 ≤ ρ := fun hd => by
+    rw [hρ, hsq]
+    exact div_nonneg hd hspos.le
+  rcases h with ⟨hs0, hs, hd, hg⟩ | ⟨hs0, hs, hd⟩
+  · set g := s - s ^ 3 / 6 + s ^ 5 / 120 with hgdef
+    apply le_arcsin_of_poly_le hs0 hs hρ1
+    rw [← hgdef]
+    have hρ0 := hρ_nonneg hd
+    rcases le_or_gt g 0 with hg0 | hg0
+    · linarith
+    · have := key g hg
+      nlinarith [sq_nonneg (g - ρ), sq_nonneg (g + ρ)]
+  · set r := -s with hr
+    have hr0 : 0 ≤ r := by linarith
+    have hr32 : r ≤ 3 / 2 := by linarith
+    set h := r - r ^ 3 / 6 with hh
+    have hpos : 0 ≤ h := by
+      have hr2 : r ^ 2 ≤ 9 / 4 := by nlinarith
+      have : 0 ≤ r * (6 - r ^ 2) := mul_nonneg hr0 (by linarith)
+      rw [hh]
+      nlinarith
+    have hneg : -ρ ≤ h := by
+      rcases hd with hd | hd
+      · have := hρ_nonneg hd
+        linarith
+      · have := key' h hd
+        nlinarith [sq_nonneg (h + ρ), sq_nonneg (h - ρ)]
+    have := arcsin_le_of_le_poly hr0 hr32 (by linarith) hneg
+    rw [Real.arcsin_neg] at this
+    linarith
+
+theorem le_arcsin_corr_of_cert {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) {s : ℝ}
+    (h : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s) :
+    s ≤ arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2))) := by
+  have pos : ∀ w : ι → ℝ, w ≠ 0 → 0 < ∑ i, w i ^ 2 := by
+    intro w hw
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp hw
+    have hle : w j ^ 2 ≤ ∑ i, w i ^ 2 :=
+      Finset.single_le_sum (f := fun i => w i ^ 2) (fun i _ => sq_nonneg _) (Finset.mem_univ j)
+    have : 0 < w j ^ 2 := lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hj))
+    linarith
+  exact le_arcsin_of_cert (pos u hu) (pos v hv) (Finset.sum_mul_sq_le_sq_mul_sq _ _ _) h
+
+/-- `π` out of a bound: a sum of angles `S` over `4π`, bounded below by a rational, with `π` between
+    `3.141592` and `3.141593`. -/
+theorem div_four_pi_ge (S : ℝ) :
+    S / (4 * (if 0 ≤ S then (3.141593 : ℝ) else 3.141592)) ≤ S / (4 * π) := by
+  have h1 := Real.pi_gt_d6
+  have h2 := Real.pi_lt_d6
+  split_ifs with hS
+  · exact div_le_div_of_nonneg_left hS (by positivity) (by linarith)
+  · push Not at hS
+    rw [div_le_div_iff₀ (by norm_num) (by positivity)]
+    nlinarith
 
 end MechLib

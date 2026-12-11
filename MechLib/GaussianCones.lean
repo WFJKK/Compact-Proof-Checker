@@ -2,6 +2,7 @@ import MechLib.GaussianLinear
 import MechLib.Homogeneous
 import MechLib.ChiSquare
 import MechLib.Boxes
+import MechLib.TrigBounds
 import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import Mathlib.Analysis.SpecialFunctions.PolarCoord
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
@@ -41,7 +42,18 @@ origin have these exact probabilities.
 * Two ReLU units (the arc-cosine kernel): with `θ` the angle between `u` and `v`,
   `E[ReLU⟨u, x⟩ ReLU⟨v, x⟩] = ‖u‖ ‖v‖ (sin θ + (π - θ) cos θ) / (2π)`
   (`integral_relu_mul_relu_stdGaussianPi`; in the plane, `integral_relu_mul_relu_prod`): the
-  exact covariances of a ReLU layer's units.
+  exact covariances of a ReLU layer's units. With `arcsin` in place of `arccos`:
+  `⟨u, v⟩ / 4 + (√(‖u‖²‖v‖² - ⟨u, v⟩²) + arcsin ρ ⟨u, v⟩) / (2π)`
+  (`integral_relu_mul_relu_stdGaussianPi_arcsin`). One unit: `E[ReLU⟨u, x⟩] = ‖u‖ / √(2π)`
+  (`integral_relu_stdGaussianPi`).
+* With rational ends, from tests a checker can run (additions, products, comparisons): three
+  half-spaces from below, `1/8 + (s₁ + s₂ + s₃) / (4π)` and then a rational in place of `π`,
+  when `ArcsinCert` holds for each pair (`le_stdGaussianPi_real_three_rat`; a cone of more rows
+  that follow from three, `le_stdGaussianPi_real_forall_pos_of_three_rat`); the mean of one unit
+  (`le_integral_relu_stdGaussianPi`, `integral_relu_stdGaussianPi_le`); the kernel between two
+  rationals (`integral_relu_mul_relu_stdGaussianPi_mem`). With `div_le_measureReal_pos_of_moments`
+  (`MechLib.Moments`), bounds on the first two moments of a margin bound the probability that it is
+  positive.
 -/
 
 namespace MechLib
@@ -1192,5 +1204,202 @@ theorem stdGaussianPi_cone_eq_volume_div {C : Set (ι → ℝ)} (hC : Measurable
   rw [key C hC hcone, hKinv, div_eq_mul_inv, mul_comm]
 
 end ConeShare
+
+/-! ## Certified lower bounds, and the kernel between rational ends
+
+What a checker can test with additions, products and comparisons, turned into probabilities and
+moments: three half-spaces from below by `ArcsinCert` (`le_stdGaussianPi_real_three_rat`, and with
+more rows that follow from three, `le_stdGaussianPi_real_forall_pos_of_three_rat`), the mean of a
+ReLU of a linear form (`integral_relu_stdGaussianPi`, with rational ends) and the arc-cosine kernel
+between rational ends (`integral_relu_mul_relu_stdGaussianPi_mem`). -/
+
+section Certified
+
+/-- The probability of three half-spaces through the origin under normal inputs, bounded below by
+    certificates: angles `s₁, s₂, s₃` below the three `arcsin`s of `stdGaussianPi_real_three`, each
+    shown by `ArcsinCert`, which a checker tests with additions, products and comparisons. -/
+theorem le_stdGaussianPi_real_three {u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0)
+    {s₁ s₂ s₃ : ℝ}
+    (h₁ : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s₁)
+    (h₂ : ArcsinCert (∑ i, u i * w i) (∑ i, u i ^ 2) (∑ i, w i ^ 2) s₂)
+    (h₃ : ArcsinCert (∑ i, v i * w i) (∑ i, v i ^ 2) (∑ i, w i ^ 2) s₃) :
+    1 / 8 + (s₁ + s₂ + s₃) / (4 * π) ≤ (Measure.pi fun _ : ι => gaussianReal 0 1).real
+        {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i} := by
+  rw [stdGaussianPi_real_three hu hv hw]
+  have e₁ := le_arcsin_corr_of_cert hu hv h₁
+  have e₂ := le_arcsin_corr_of_cert hu hw h₂
+  have e₃ := le_arcsin_corr_of_cert hv hw h₃
+  have hπ : 0 < 4 * π := by positivity
+  gcongr
+
+/-- `le_stdGaussianPi_real_three` with a rational left side: `π` replaced by a rational bound. -/
+theorem le_stdGaussianPi_real_three_rat {u v w : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0)
+    {s₁ s₂ s₃ : ℝ}
+    (h₁ : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) s₁)
+    (h₂ : ArcsinCert (∑ i, u i * w i) (∑ i, u i ^ 2) (∑ i, w i ^ 2) s₂)
+    (h₃ : ArcsinCert (∑ i, v i * w i) (∑ i, v i ^ 2) (∑ i, w i ^ 2) s₃) :
+    1 / 8 + (s₁ + s₂ + s₃) /
+        (4 * (if 0 ≤ s₁ + s₂ + s₃ then (3.141593 : ℝ) else 3.141592)) ≤
+      (Measure.pi fun _ : ι => gaussianReal 0 1).real
+        {x | 0 < ∑ i, u i * x i ∧ 0 < ∑ i, v i * x i ∧ 0 < ∑ i, w i * x i} :=
+  le_trans (by linarith [div_four_pi_ge (s₁ + s₂ + s₃)])
+    (le_stdGaussianPi_real_three hu hv hw h₁ h₂ h₃)
+
+/-- `le_stdGaussianPi_real_three_rat` for a cone of more half-spaces whose other rows follow from
+    three (`stdGaussianPi_real_forall_pos_of_three`): its probability, bounded below by a
+    rational. -/
+theorem le_stdGaussianPi_real_forall_pos_of_three_rat {κ : Type*} [DecidableEq κ] {A : κ → ι → ℝ}
+    {t : Finset κ} {a b c : κ} (ha : a ∈ t) (hb : b ∈ t) (hc : c ∈ t) (hA : A a ≠ 0) (hB : A b ≠ 0)
+    (hC : A c ≠ 0) (Y : κ → κ → ℝ)
+    (hY : ∀ k ∈ t, k ∉ ({a, b, c} : Finset κ) → (∀ j ∈ ({a, b, c} : Finset κ), 0 ≤ Y k j) ∧
+      (∃ j ∈ ({a, b, c} : Finset κ), 0 < Y k j) ∧
+        ∀ i, ∑ j ∈ ({a, b, c} : Finset κ), Y k j * A j i = A k i)
+    {s₁ s₂ s₃ : ℝ}
+    (h₁ : ArcsinCert (∑ i, A a i * A b i) (∑ i, A a i ^ 2) (∑ i, A b i ^ 2) s₁)
+    (h₂ : ArcsinCert (∑ i, A a i * A c i) (∑ i, A a i ^ 2) (∑ i, A c i ^ 2) s₂)
+    (h₃ : ArcsinCert (∑ i, A b i * A c i) (∑ i, A b i ^ 2) (∑ i, A c i ^ 2) s₃) :
+    1 / 8 + (s₁ + s₂ + s₃) /
+        (4 * (if 0 ≤ s₁ + s₂ + s₃ then (3.141593 : ℝ) else 3.141592)) ≤
+      (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | ∀ j ∈ t, 0 < ∑ i, A j i * x i} := by
+  rw [stdGaussianPi_real_forall_pos_of_three ha hb hc hA hB hC Y hY]
+  have e₁ := le_arcsin_corr_of_cert hA hB h₁
+  have e₂ := le_arcsin_corr_of_cert hA hC h₂
+  have e₃ := le_arcsin_corr_of_cert hB hC h₃
+  have hπ : 0 < 4 * π := by positivity
+  have := div_four_pi_ge (s₁ + s₂ + s₃)
+  have : (s₁ + s₂ + s₃) / (4 * π) ≤ (arcsin ((∑ i, A a i * A b i) / (√(∑ i, A a i ^ 2) *
+      √(∑ i, A b i ^ 2))) + arcsin ((∑ i, A a i * A c i) / (√(∑ i, A a i ^ 2) *
+      √(∑ i, A c i ^ 2))) + arcsin ((∑ i, A b i * A c i) / (√(∑ i, A b i ^ 2) *
+      √(∑ i, A c i ^ 2)))) / (4 * π) := by
+    gcongr
+  linarith
+
+/-- The mean of a ReLU of a linear form of normal inputs: `E[ReLU⟨u, x⟩] = ‖u‖ / √(2π)`. -/
+theorem integral_relu_stdGaussianPi {u : ι → ℝ} (hu : u ≠ 0) :
+    ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+      = √(∑ i, u i ^ 2) / √(2 * π) := by
+  have hrelu : Measurable relu := (continuous_id.max continuous_const).measurable
+  have hsm : Measurable (fun x : ι → ℝ => ∑ i, u i * x i) :=
+    Finset.measurable_sum _ fun i _ => (measurable_const_mul _).comp (measurable_pi_apply i)
+  have hv : NNReal.mk (∑ i, u i ^ 2) (Finset.sum_nonneg fun i _ => sq_nonneg (u i)) ≠ 0 := by
+    intro h
+    exact sum_sq_ne_zero_of_ne_zero hu (congrArg (fun r : ℝ≥0 => (r : ℝ)) h)
+  rw [← integral_map hsm.aemeasurable hrelu.aestronglyMeasurable, stdGaussianPi_map_sum_mul,
+    integral_relu_gaussianReal 0 hv]
+  simp [normalPdf_zero, div_eq_mul_inv, mul_comm]
+
+/-- `integral_relu_stdGaussianPi` with rational ends: `r ≤ ‖u‖` gives `r / 2.5067` below it. -/
+theorem le_integral_relu_stdGaussianPi {u : ι → ℝ} (hu : u ≠ 0) {r : ℝ} (hr0 : 0 ≤ r)
+    (hr : r ^ 2 ≤ ∑ i, u i ^ 2) :
+    r / 2.5067 ≤ ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) := by
+  rw [integral_relu_stdGaussianPi hu]
+  have hs : r ≤ √(∑ i, u i ^ 2) := Real.le_sqrt_of_sq_le hr
+  have h2 := sqrt_two_pi_bounds
+  have hpos : 0 < √(2 * π) := by positivity
+  calc r / 2.5067 ≤ r / √(2 * π) := div_le_div_of_nonneg_left hr0 hpos h2.2.le
+    _ ≤ √(∑ i, u i ^ 2) / √(2 * π) := by gcongr
+
+/-- `integral_relu_stdGaussianPi` with rational ends: `‖u‖ ≤ R` gives `R / 2.5066` above it. -/
+theorem integral_relu_stdGaussianPi_le {u : ι → ℝ} (hu : u ≠ 0) {R : ℝ} (hR0 : 0 ≤ R)
+    (hR : ∑ i, u i ^ 2 ≤ R ^ 2) :
+    ∫ x, relu (∑ i, u i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ≤ R / 2.5066 := by
+  rw [integral_relu_stdGaussianPi hu]
+  have hs : √(∑ i, u i ^ 2) ≤ R := Real.sqrt_le_iff.mpr ⟨hR0, hR⟩
+  have h2 := sqrt_two_pi_bounds
+  calc √(∑ i, u i ^ 2) / √(2 * π) ≤ R / √(2 * π) := by gcongr
+    _ ≤ R / 2.5066 := div_le_div_of_nonneg_left hR0 (by norm_num) h2.1.le
+
+/-- The arc-cosine kernel with `arcsin` in place of `arccos`:
+    `E[ReLU⟨u,x⟩ ReLU⟨v,x⟩] = ⟨u,v⟩ / 4 + (√(‖u‖²‖v‖² - ⟨u,v⟩²) + arcsin ρ ⟨u,v⟩) / (2π)`. -/
+theorem integral_relu_mul_relu_stdGaussianPi_arcsin {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0) :
+    ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i) ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+      = (∑ i, u i * v i) / 4 + (√((∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2)
+          + arcsin ((∑ i, u i * v i) / (√(∑ i, u i ^ 2) * √(∑ i, v i ^ 2)))
+            * ∑ i, u i * v i) / (2 * π) := by
+  rw [integral_relu_mul_relu_stdGaussianPi hu hv, Real.arccos_eq_pi_div_two_sub_arcsin]
+  have : (2 : ℝ) * π ≠ 0 := by positivity
+  field_simp
+  ring
+
+/-- The arc-cosine kernel between rational ends, from certificates in additions, products and
+    comparisons: `sLo ≤ √(‖u‖²‖v‖² - ⟨u,v⟩²) ≤ sHi` by squares, and `φLo ≤ arcsin ρ ≤ φHi` by
+    `ArcsinCert` (the upper end as a certificate for `-ρ`). `π` is replaced by rational bounds. -/
+theorem integral_relu_mul_relu_stdGaussianPi_mem {u v : ι → ℝ} (hu : u ≠ 0) (hv : v ≠ 0)
+    {sLo sHi φLo φHi : ℝ} (hsLo0 : 0 ≤ sLo)
+    (hsLo : sLo ^ 2 ≤ (∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2)
+    (hsHi0 : 0 ≤ sHi) (hsHi : (∑ i, u i ^ 2) * (∑ i, v i ^ 2) - (∑ i, u i * v i) ^ 2 ≤ sHi ^ 2)
+    (hφLo : ArcsinCert (∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) φLo)
+    (hφHi : ArcsinCert (-∑ i, u i * v i) (∑ i, u i ^ 2) (∑ i, v i ^ 2) (-φHi)) :
+    (∑ i, u i * v i) / 4 + max (sLo + (if 0 ≤ ∑ i, u i * v i then φLo * ∑ i, u i * v i
+        else φHi * ∑ i, u i * v i)) 0 / (2 * 3.141593)
+      ≤ ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i)
+          ∂(Measure.pi fun _ : ι => gaussianReal 0 1) ∧
+    ∫ x, relu (∑ i, u i * x i) * relu (∑ i, v i * x i)
+          ∂(Measure.pi fun _ : ι => gaussianReal 0 1)
+      ≤ (∑ i, u i * v i) / 4 + (sHi + (if 0 ≤ ∑ i, u i * v i then φHi * ∑ i, u i * v i
+        else φLo * ∑ i, u i * v i)) / (2 * 3.141592) := by
+  rw [integral_relu_mul_relu_stdGaussianPi_arcsin hu hv]
+  set d := ∑ i, u i * v i with hd
+  set p := ∑ i, u i ^ 2 with hp
+  set q := ∑ i, v i ^ 2 with hq
+  set S := √(p * q - d ^ 2) with hS
+  set φ := arcsin (d / (√p * √q)) with hφ
+  have pos : ∀ w : ι → ℝ, w ≠ 0 → 0 < ∑ i, w i ^ 2 := by
+    intro w hw
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp hw
+    have hle : w j ^ 2 ≤ ∑ i, w i ^ 2 :=
+      Finset.single_le_sum (f := fun i => w i ^ 2) (fun i _ => sq_nonneg _) (Finset.mem_univ j)
+    have : 0 < w j ^ 2 := lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hj))
+    linarith
+  have hp0 := pos u hu
+  have hq0 := pos v hv
+  have hcs : d ^ 2 ≤ p * q := Finset.sum_mul_sq_le_sq_mul_sq _ _ _
+  have e1 : φLo ≤ φ := le_arcsin_of_cert hp0 hq0 hcs hφLo
+  have e2 : φ ≤ φHi := by
+    have := le_arcsin_of_cert hp0 hq0 (by rw [neg_sq]; exact hcs) hφHi
+    rw [neg_div, Real.arcsin_neg] at this
+    linarith
+  have hSlo : sLo ≤ S := Real.le_sqrt_of_sq_le hsLo
+  have hShi : S ≤ sHi := Real.sqrt_le_iff.mpr ⟨hsHi0, hsHi⟩
+  have hS0 : 0 ≤ S := Real.sqrt_nonneg _
+  have hden : 0 < √p * √q := mul_pos (Real.sqrt_pos.mpr hp0) (Real.sqrt_pos.mpr hq0)
+  have hφd : 0 ≤ φ * d := by
+    rcases le_or_gt 0 d with h0 | h0
+    · exact mul_nonneg (Real.arcsin_nonneg.mpr (div_nonneg h0 hden.le)) h0
+    · exact mul_nonneg_of_nonpos_of_nonpos
+        (Real.arcsin_nonpos.mpr (div_nonpos_of_nonpos_of_nonneg h0.le hden.le)) h0.le
+  have hN0 : 0 ≤ S + φ * d := by linarith
+  have hlo : sLo + (if 0 ≤ d then φLo * d else φHi * d) ≤ S + φ * d := by
+    split_ifs with h0
+    · nlinarith
+    · push Not at h0
+      nlinarith
+  have hhi : S + φ * d ≤ sHi + (if 0 ≤ d then φHi * d else φLo * d) := by
+    split_ifs with h0
+    · nlinarith
+    · push Not at h0
+      nlinarith
+  have hπ1 := Real.pi_gt_d6
+  have hπ2 := Real.pi_lt_d6
+  have h2π : 0 < 2 * π := by positivity
+  constructor
+  · have hm : max (sLo + (if 0 ≤ d then φLo * d else φHi * d)) 0 ≤ S + φ * d :=
+      max_le hlo hN0
+    have hm0 : 0 ≤ max (sLo + (if 0 ≤ d then φLo * d else φHi * d)) 0 := le_max_right _ _
+    have : max (sLo + (if 0 ≤ d then φLo * d else φHi * d)) 0 / (2 * 3.141593)
+        ≤ (S + φ * d) / (2 * π) := by
+      calc _ ≤ max (sLo + (if 0 ≤ d then φLo * d else φHi * d)) 0 / (2 * π) :=
+            div_le_div_of_nonneg_left hm0 h2π (by linarith)
+        _ ≤ (S + φ * d) / (2 * π) := by gcongr
+    linarith
+  · have hhi0 : 0 ≤ sHi + (if 0 ≤ d then φHi * d else φLo * d) := le_trans hN0 hhi
+    have : (S + φ * d) / (2 * π)
+        ≤ (sHi + (if 0 ≤ d then φHi * d else φLo * d)) / (2 * 3.141592) := by
+      calc (S + φ * d) / (2 * π) ≤ (sHi + (if 0 ≤ d then φHi * d else φLo * d)) / (2 * π) := by
+            gcongr
+        _ ≤ _ := div_le_div_of_nonneg_left hhi0 (by norm_num) (by linarith)
+    linarith
+
+end Certified
 
 end MechLib

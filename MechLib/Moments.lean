@@ -11,7 +11,10 @@ For any probability measure.
   `t > 0` (`cantelli`), and the lower tail `P(X ≤ E X - t)` (`cantelli_lower`). For a margin `M`
   with `E M > 0`: `P(M ≤ 0) ≤ Var M / (Var M + (E M)²)` (`measureReal_nonpos_le_of_integral_pos`).
   A mean and a variance of a margin bound the probability of an error; with the union bound
-  (`MechLib.one_sub_sum_le_measureReal`), one margin per competitor.
+  (`MechLib.one_sub_sum_le_measureReal`), one margin per competitor. In moments alone:
+  `P(M > 0) ≥ (E M)² / E[M²]` (`sq_integral_div_le_measureReal_pos`), and with rational ends, a mean
+  at least `m > 0` and a second moment at most `Q` give `P(M > 0) ≥ m² / Q`
+  (`div_le_measureReal_pos_of_moments`).
 * Variance through a Lipschitz map: `Var f(X) ≤ L² Var X` for `L`-Lipschitz `f`
   (`variance_comp_le_of_lipschitzWith`); for ReLU, `Var relu(X) ≤ Var X` (`variance_relu_le`).
 * Jensen for ReLU: `relu (E X) ≤ E relu(X)` (`relu_integral_le_integral_relu`). For any convex
@@ -204,5 +207,50 @@ theorem measureReal_prod_eq_integral {α β : Type*} [MeasurableSpace α] [Measu
     ← integral_toReal (measurable_measure_prodMk_left hs).aemeasurable
       (ae_of_all _ fun x => measure_lt_top ν _)]
   rfl
+
+private theorem variance_eq_sub' [IsProbabilityMeasure μ] {M : Ω → ℝ} (hM : MemLp M 2 μ) :
+    Var[M; μ] = μ[fun ω => M ω ^ 2] - μ[M] ^ 2 := by
+  rw [variance_eq_sub hM]
+  rfl
+
+/-- One-sided Chebyshev in moment form: a variable with a positive mean is positive with probability
+    at least its squared mean over its second moment. -/
+theorem sq_integral_div_le_measureReal_pos [IsProbabilityMeasure μ] {M : Ω → ℝ}
+    (hm : Measurable M) (hM : MemLp M 2 μ) (h : 0 < μ[M]) :
+    μ[M] ^ 2 / μ[fun ω => M ω ^ 2] ≤ μ.real {ω | 0 < M ω} := by
+  have hc := measureReal_nonpos_le_of_integral_pos hM h
+  have hvar := variance_eq_sub' hM
+  have hV0 : 0 ≤ Var[M; μ] := variance_nonneg M μ
+  have hpos2 : 0 < μ[fun ω => M ω ^ 2] := by nlinarith
+  have hcompl : μ.real {ω | 0 < M ω} = 1 - μ.real {ω | M ω ≤ 0} := by
+    have hms : MeasurableSet {ω | M ω ≤ 0} := measurableSet_le hm measurable_const
+    rw [← probReal_compl_eq_one_sub hms]
+    congr 1
+    ext ω
+    simp [not_le]
+  rw [hcompl]
+  have hsum : Var[M; μ] + μ[M] ^ 2 = μ[fun ω => M ω ^ 2] := by rw [hvar]; ring
+  rw [hsum, hvar] at hc
+  have : (μ[fun ω => M ω ^ 2] - μ[M] ^ 2) / μ[fun ω => M ω ^ 2] =
+      1 - μ[M] ^ 2 / μ[fun ω => M ω ^ 2] := by
+    field_simp
+  linarith
+
+/-- `sq_integral_div_le_measureReal_pos` with bounds for the moments: a mean at least `m > 0` and a
+    second moment at most `Q` give probability at least `m ^ 2 / Q`. -/
+theorem div_le_measureReal_pos_of_moments [IsProbabilityMeasure μ] {M : Ω → ℝ}
+    (hm : Measurable M) (hM : MemLp M 2 μ) {m Q : ℝ} (hm0 : 0 < m) (hmean : m ≤ μ[M])
+    (hsecond : μ[fun ω => M ω ^ 2] ≤ Q) :
+    m ^ 2 / Q ≤ μ.real {ω | 0 < M ω} := by
+  have h := sq_integral_div_le_measureReal_pos hm hM (lt_of_lt_of_le hm0 hmean)
+  have hvar := variance_eq_sub' hM
+  have hV0 : 0 ≤ Var[M; μ] := variance_nonneg M μ
+  have hE2 : 0 < μ[fun ω => M ω ^ 2] := by nlinarith
+  have hQ : 0 < Q := lt_of_lt_of_le hE2 hsecond
+  refine le_trans ?_ h
+  rw [div_le_div_iff₀ hQ hE2]
+  have : m ^ 2 ≤ μ[M] ^ 2 := by nlinarith
+  calc m ^ 2 * μ[fun ω => M ω ^ 2] ≤ μ[M] ^ 2 * μ[fun ω => M ω ^ 2] := by gcongr
+    _ ≤ μ[M] ^ 2 * Q := by gcongr
 
 end MechLib
