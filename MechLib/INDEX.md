@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-535 declarations in 44 files.
+551 declarations in 46 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -311,6 +311,18 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `stdGaussianPi_card_pos_eq`: `(k : ℕ) : Measure.pi (fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | (Finset.univ.filter fun i => 0 < x i).card = k} = (Fintype.card ι).choose k * 2⁻¹ ^ Fintype.card ι`
 - `stdGaussianPi_card_pos_le_one`: `: Measure.pi (fun _ : ι => gaussianReal 0 1) {x : ι → ℝ | (Finset.univ.filter fun i => 0 < x i).card ≤ 1} = (Fintype.card ι + 1) * 2⁻¹ ^ Fintype.card ι`
 - `mul_lintegral_Iic_normalCdf_pow`: `(m : ℕ) (b : ℝ) : ((m + 1 : ℕ) : ℝ≥0∞) * ∫⁻ t in Iic b, ENNReal.ofReal (normalCdf t) ^ m ∂gaussianReal 0 1 = ENNReal.ofReal (normalCdf b) ^ (m + 1)`
+
+## `MechLib/Layers.lean`: Errors through a stack of layers
+
+- `stack` (definition): `(f : ℕ → X → X) : ℕ → X → X | 0 => id | k + 1 => f k ∘ stack f k`
+- `stack_zero`: `(f : ℕ → X → X) : stack f 0 = id`
+- `stack_succ`: `(f : ℕ → X → X) (k : ℕ) : stack f (k + 1) = f k ∘ stack f k`
+- `errorStack` (definition): `(L ε : ℕ → ℝ) : ℕ → ℝ | 0 => 0 | k + 1 => L k * errorStack L ε k + ε k`
+- `errorStack_zero`: `(L ε : ℕ → ℝ) : errorStack L ε 0 = 0`
+- `errorStack_succ`: `(L ε : ℕ → ℝ) (k : ℕ) : errorStack L ε (k + 1) = L k * errorStack L ε k + ε k`
+- `errorStack_eq_sum`: `(L ε : ℕ → ℝ) (m : ℕ) : errorStack L ε m = ∑ k ∈ range m, ε k * ∏ j ∈ Ioo k m, L j`
+- `dist_stack_le`: `(f g : ℕ → X → X) (L ε : ℕ → ℝ) (hL0 : ∀ k, 0 ≤ L k) (hL : ∀ k a b, dist (f k a) (f k b) ≤ L k * dist a b) (hε : ∀ k a, dist (f k a) (g k a) ≤ ε k) (m : ℕ) (x : X) : dist (stack f m x) (stack g m x) ≤ errorStack L ε m`
+- `dist_add_self_le`: `{E : Type*} [SeminormedAddCommGroup E] {h : E → E} {L : ℝ} (hh : ∀ a b, dist (h a) (h b) ≤ L * dist a b) (a b : E) : dist (a + h a) (b + h b) ≤ (1 + L) * dist a b`
 
 ## `MechLib/LowRank.lean`: How well a map of low rank can approximate
 
@@ -615,6 +627,16 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `exp_neg_mul_softmax_le`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hi : i ∈ s) : Real.exp (-(2 * δ)) * softmax s z i ≤ softmax s z' i`
 - `sum_abs_softmax_sub_le`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : ∑ i ∈ s, |softmax s z' i - softmax s z i| ≤ Real.exp (2 * δ) - 1`
 - `abs_softmaxAverage_sub_le`: `{z' v' : ι → ℝ} {δ η V : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hv : ∀ j ∈ s, |v' j - v j| ≤ η) (hV : ∀ j ∈ s, |v j| ≤ V) : |∑ j ∈ s, softmax s z' j * v' j - ∑ j ∈ s, softmax s z j * v j| ≤ (Real.exp (2 * δ) - 1) * V + η`
+
+## `MechLib/SortedValues.lean`: Sorted values move no more than the values
+
+- `sorted` (definition): `(x : Fin n → ℝ) : Fin n → ℝ`
+- `sorted_monotone`: `(x : Fin n → ℝ) : Monotone (sorted x)`
+- `sorted_le_of_le_card`: `{x : Fin n → ℝ} {k : Fin n} {c : ℝ} (h : k.val + 1 ≤ (univ.filter fun i => x i ≤ c).card) : sorted x k ≤ c`
+- `le_sorted_of_le_card`: `{x : Fin n → ℝ} {k : Fin n} {c : ℝ} (h : n - k.val ≤ (univ.filter fun i => c ≤ x i).card) : c ≤ sorted x k`
+- `le_card_le_sorted`: `(x : Fin n → ℝ) (k : Fin n) : k.val + 1 ≤ (univ.filter fun i => x i ≤ sorted x k).card`
+- `le_card_sorted_le`: `(x : Fin n → ℝ) (k : Fin n) : n - k.val ≤ (univ.filter fun i => sorted x k ≤ x i).card`
+- `abs_sorted_sub_le`: `{x y : Fin n → ℝ} {ε : ℝ} (h : ∀ i, |x i - y i| ≤ ε) (k : Fin n) : |sorted x k - sorted y k| ≤ ε`
 
 ## `MechLib/Symmetry.lean`: Symmetry and counting
 

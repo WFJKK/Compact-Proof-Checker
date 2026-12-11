@@ -43,6 +43,8 @@ import MechLib.CrossEntropy
 import MechLib.ConeBounds
 import MechLib.MarginLoss
 import MechLib.Sequential
+import MechLib.Layers
+import MechLib.SortedValues
 
 /-!
 # MechLib
