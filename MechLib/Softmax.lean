@@ -19,6 +19,11 @@ import MechLib.WeightedAverage
 * The value a softmax attends to: `softmaxAverage_ge_of_gap`.
 * Log-sum-exp lies between the greatest score and the greatest score plus `log n`
   (`le_logSumExp`, `logSumExp_le`).
+* Scores that move by at most `δ` move each weight by a factor between `exp (-2δ)` and `exp (2δ)`
+  (`softmax_le_exp_mul_softmax`, `exp_neg_mul_softmax_le`), and all weights by at most
+  `exp (2δ) - 1` in total (`sum_abs_softmax_sub_le`). Attention then moves by at most
+  `(exp (2δ) - 1) V + η`, with values within `η` of values at most `V` in size
+  (`abs_softmaxAverage_sub_le`).
 -/
 
 namespace MechLib
@@ -177,5 +182,107 @@ theorem logSumExp_le (hs : s.Nonempty) {M : ℝ} (hz : ∀ j ∈ s, z j ≤ M) :
 theorem softmax_eq_exp_sub_logSumExp (hs : s.Nonempty) :
     softmax s z i = Real.exp (z i - logSumExp s z) := by
   rw [softmax_def, Real.exp_sub, logSumExp, Real.exp_log (sum_exp_pos hs)]
+
+/-- Scores moved by at most `δ` everywhere move a softmax weight by a factor of at most
+    `exp (2δ)`. -/
+theorem softmax_le_exp_mul_softmax {z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty)
+    (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hi : i ∈ s) :
+    softmax s z' i ≤ Real.exp (2 * δ) * softmax s z i := by
+  have hpos := sum_exp_pos (z := z) hs
+  have hpos' := sum_exp_pos (z := z') hs
+  have hnum : Real.exp (z' i) ≤ Real.exp δ * Real.exp (z i) := by
+    rw [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by linarith [(abs_le.mp (hz i hi)).2])
+  have hden : Real.exp (-δ) * ∑ j ∈ s, Real.exp (z j) ≤ ∑ j ∈ s, Real.exp (z' j) := by
+    rw [mul_sum]
+    refine sum_le_sum fun j hj => ?_
+    rw [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by linarith [(abs_le.mp (hz j hj)).1])
+  rw [softmax_def, softmax_def, div_le_iff₀ hpos']
+  have e2 : Real.exp (2 * δ) = Real.exp δ * Real.exp δ := by rw [← Real.exp_add]; ring_nf
+  calc Real.exp (z' i) ≤ Real.exp δ * Real.exp (z i) := hnum
+    _ = Real.exp (2 * δ) * (Real.exp (z i) / ∑ j ∈ s, Real.exp (z j)) *
+          (Real.exp (-δ) * ∑ j ∈ s, Real.exp (z j)) := by
+        rw [e2, Real.exp_neg]
+        field_simp
+    _ ≤ Real.exp (2 * δ) * (Real.exp (z i) / ∑ j ∈ s, Real.exp (z j)) *
+          ∑ j ∈ s, Real.exp (z' j) := by
+        gcongr
+
+/-- And from below: `exp (-2δ)` times the old weight. -/
+theorem exp_neg_mul_softmax_le {z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty)
+    (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hi : i ∈ s) :
+    Real.exp (-(2 * δ)) * softmax s z i ≤ softmax s z' i := by
+  have h := softmax_le_exp_mul_softmax (z := z') (z' := z) hs
+    (fun j hj => by rw [abs_sub_comm]; exact hz j hj) hi
+  have hpos : 0 < Real.exp (2 * δ) := Real.exp_pos _
+  rw [Real.exp_neg, inv_mul_le_iff₀ hpos]
+  exact h
+
+/-- The weights move by at most `exp (2δ) - 1` in total:
+    `∑ |softmax z' i - softmax z i| ≤ exp (2δ) - 1`. -/
+theorem sum_abs_softmax_sub_le {z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty)
+    (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) :
+    ∑ i ∈ s, |softmax s z' i - softmax s z i| ≤ Real.exp (2 * δ) - 1 := by
+  have hδ : 0 ≤ δ := by
+    obtain ⟨j, hj⟩ := hs
+    exact le_trans (abs_nonneg _) (hz j hj)
+  have each : ∀ i ∈ s,
+      |softmax s z' i - softmax s z i| ≤ (Real.exp (2 * δ) - 1) * softmax s z i := by
+    intro i hi
+    have hup := softmax_le_exp_mul_softmax hs hz hi
+    have hlo := exp_neg_mul_softmax_le hs hz hi
+    have hp : 0 ≤ softmax s z i := softmax_nonneg
+    -- 1 - exp (-2δ) ≤ exp (2δ) - 1
+    have hx : 1 - Real.exp (-(2 * δ)) ≤ Real.exp (2 * δ) - 1 := by
+      have h1 := Real.add_one_le_exp (-(2 * δ))
+      have h2 := Real.add_one_le_exp (2 * δ)
+      have hm : Real.exp (2 * δ) * Real.exp (-(2 * δ)) = 1 := by rw [← Real.exp_add]; simp
+      nlinarith [Real.exp_pos (2 * δ), Real.exp_pos (-(2 * δ))]
+    rw [abs_le]
+    constructor
+    · nlinarith
+    · nlinarith
+  calc ∑ i ∈ s, |softmax s z' i - softmax s z i|
+      ≤ ∑ i ∈ s, (Real.exp (2 * δ) - 1) * softmax s z i := sum_le_sum each
+    _ = Real.exp (2 * δ) - 1 := by rw [← mul_sum, sum_softmax hs, mul_one]
+
+/-- Attention moves little when its scores and values move little: with scores within `δ` and
+    values within `η`, and every old value at most `V` in size, the output moves by at most
+    `(exp (2δ) - 1) V + η`. -/
+theorem abs_softmaxAverage_sub_le {z' v' : ι → ℝ} {δ η V : ℝ} (hs : s.Nonempty)
+    (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hv : ∀ j ∈ s, |v' j - v j| ≤ η) (hV : ∀ j ∈ s, |v j| ≤ V) :
+    |∑ j ∈ s, softmax s z' j * v' j - ∑ j ∈ s, softmax s z j * v j|
+      ≤ (Real.exp (2 * δ) - 1) * V + η := by
+  have hsplit : ∑ j ∈ s, softmax s z' j * v' j - ∑ j ∈ s, softmax s z j * v j
+      = ∑ j ∈ s, softmax s z' j * (v' j - v j)
+        + ∑ j ∈ s, (softmax s z' j - softmax s z j) * v j := by
+    rw [← sum_sub_distrib, ← sum_add_distrib]
+    refine sum_congr rfl fun j _ => ?_
+    ring
+  rw [hsplit]
+  have hV0 : 0 ≤ V := by
+    obtain ⟨j, hj⟩ := hs
+    exact le_trans (abs_nonneg _) (hV j hj)
+  have h1 : |∑ j ∈ s, softmax s z' j * (v' j - v j)| ≤ η := by
+    calc |∑ j ∈ s, softmax s z' j * (v' j - v j)|
+        ≤ ∑ j ∈ s, |softmax s z' j * (v' j - v j)| := abs_sum_le_sum_abs _ _
+      _ ≤ ∑ j ∈ s, softmax s z' j * η := sum_le_sum fun j hj => by
+          rw [abs_mul, abs_of_nonneg softmax_nonneg]
+          exact mul_le_mul_of_nonneg_left (hv j hj) softmax_nonneg
+      _ = η := by rw [← sum_mul, sum_softmax hs, one_mul]
+  have h2 : |∑ j ∈ s, (softmax s z' j - softmax s z j) * v j| ≤ (Real.exp (2 * δ) - 1) * V := by
+    calc |∑ j ∈ s, (softmax s z' j - softmax s z j) * v j|
+        ≤ ∑ j ∈ s, |(softmax s z' j - softmax s z j) * v j| := abs_sum_le_sum_abs _ _
+      _ ≤ ∑ j ∈ s, |softmax s z' j - softmax s z j| * V := sum_le_sum fun j hj => by
+          rw [abs_mul]
+          exact mul_le_mul_of_nonneg_left (hV j hj) (abs_nonneg _)
+      _ = (∑ j ∈ s, |softmax s z' j - softmax s z j|) * V := by rw [sum_mul]
+      _ ≤ (Real.exp (2 * δ) - 1) * V :=
+          mul_le_mul_of_nonneg_right (sum_abs_softmax_sub_le hs hz) hV0
+  calc _ ≤ |∑ j ∈ s, softmax s z' j * (v' j - v j)| +
+        |∑ j ∈ s, (softmax s z' j - softmax s z j) * v j| := abs_add_le _ _
+    _ ≤ η + (Real.exp (2 * δ) - 1) * V := add_le_add h1 h2
+    _ = (Real.exp (2 * δ) - 1) * V + η := add_comm _ _
 
 end MechLib

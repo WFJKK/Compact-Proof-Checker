@@ -26,7 +26,7 @@ This list is written by `scripts/mechlib_index.py` from the sources, to `docs/ME
 heading, to `MechLib/INDEX.md`.
 
 
-368 declarations in 29 files.
+394 declarations in 30 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -345,6 +345,28 @@ heading, to `MechLib/INDEX.md`.
 - `normalCdf_window_antitone`: `{c m m' : ℝ} (hc : 0 ≤ c) (hm : 0 ≤ m) (hmm' : m ≤ m') : normalCdf (c - m') - normalCdf (-c - m') ≤ normalCdf (c - m) - normalCdf (-c - m)`
 - `gaussianReal_real_abs_add_le_anti`: `(v : ℝ≥0) {c m m' : ℝ} (hc : 0 ≤ c) (h : |m| ≤ |m'|) : (gaussianReal 0 v).real {z | |m' + z| ≤ c} ≤ (gaussianReal 0 v).real {z | |m + z| ≤ c}`
 
+## `MechLib/Normalization.lean`: LayerNorm and RMSNorm
+
+- `rmsNorm` (definition): `(s : Finset ι) (ε : ℝ) (x : ι → ℝ) (i : ι) : ℝ`
+- `layerNorm` (definition): `(s : Finset ι) (ε : ℝ) (x : ι → ℝ) (i : ι) : ℝ`
+- `rmsNorm_def`: `(s : Finset ι) (ε : ℝ) (x : ι → ℝ) (i : ι) : rmsNorm s ε x i = x i / √((∑ j ∈ s, x j ^ 2) / s.card + ε)`
+- `layerNorm_eq_rmsNorm`: `(s : Finset ι) (ε : ℝ) (x : ι → ℝ) (i : ι) : layerNorm s ε x i = rmsNorm s ε (fun j => x j - (∑ k ∈ s, x k) / s.card) i`
+- `sum_center_eq_zero`: `: ∑ j ∈ s, (x j - (∑ k ∈ s, x k) / s.card) = 0`
+- `sum_layerNorm`: `(s : Finset ι) (ε : ℝ) (x : ι → ℝ) : ∑ i ∈ s, layerNorm s ε x i = 0`
+- `layerNorm_add_const`: `(hs : s.Nonempty) (ε : ℝ) (x : ι → ℝ) (c : ℝ) (i : ι) : layerNorm s ε (fun j => x j + c) i = layerNorm s ε x i`
+- `rmsNorm_mul_left`: `(s : Finset ι) (x : ι → ℝ) {a : ℝ} (ha : 0 < a) (i : ι) : rmsNorm s 0 (fun j => a * x j) i = rmsNorm s 0 x i`
+- `layerNorm_mul_left`: `(s : Finset ι) (x : ι → ℝ) {a : ℝ} (ha : 0 < a) (i : ι) : layerNorm s 0 (fun j => a * x j) i = layerNorm s 0 x i`
+- `sum_sq_rmsNorm_le`: `(hε : 0 ≤ ε) : ∑ i ∈ s, rmsNorm s ε x i ^ 2 ≤ s.card`
+- `abs_rmsNorm_le`: `(hε : 0 ≤ ε) (hi : i ∈ s) : |rmsNorm s ε x i| ≤ √(s.card)`
+- `card_mul_sq_le_of_sum_eq_zero`: `{y : ι → ℝ} (hy : ∑ j ∈ s, y j = 0) (hi : i ∈ s) : s.card * y i ^ 2 ≤ (s.card - 1) * ∑ j ∈ s, y j ^ 2`
+- `abs_layerNorm_le`: `(hε : 0 ≤ ε) (hi : i ∈ s) : |layerNorm s ε x i| ≤ √(s.card - 1)`
+- `le_inv_sqrt_of_sq_mul_le`: `{a q : ℝ} (ha : 0 < a) (hq : 0 ≤ q) (h : q ^ 2 * a ≤ 1) : q ≤ (√a)⁻¹`
+- `inv_sqrt_le_of_le_sq_mul`: `{a q : ℝ} (ha : 0 < a) (hq : 0 ≤ q) (h : 1 ≤ q ^ 2 * a) : (√a)⁻¹ ≤ q`
+- `abs_div_sqrt_sub_le`: `{n ε X Y : ℝ} (hn : 0 < n) (hε : 0 < ε) (hX : 0 ≤ X) (hY : 0 ≤ Y) : |X / √(X ^ 2 / n + ε) - Y / √(Y ^ 2 / n + ε)| ≤ |X - Y| / √ε`
+- `sum_sq_rmsNorm_sub_le`: `(hε : 0 < ε) : ∑ i ∈ s, (rmsNorm s ε x i - rmsNorm s ε y i) ^ 2 ≤ (∑ i ∈ s, (x i - y i) ^ 2) / ε`
+- `sum_sq_center_sub_le`: `: ∑ i ∈ s, ((x i - (∑ k ∈ s, x k) / s.card) - (y i - (∑ k ∈ s, y k) / s.card)) ^ 2 ≤ ∑ i ∈ s, (x i - y i) ^ 2`
+- `sum_sq_layerNorm_sub_le`: `(hε : 0 < ε) : ∑ i ∈ s, (layerNorm s ε x i - layerNorm s ε y i) ^ 2 ≤ (∑ i ∈ s, (x i - y i) ^ 2) / ε`
+
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 
 - `sq_sum_mul_le`: `(t : Finset n) (a x : n → ℝ) : (∑ j ∈ t, a j * x j) ^ 2 ≤ (∑ j ∈ t, a j ^ 2) * ∑ j ∈ t, x j ^ 2`
@@ -366,6 +388,9 @@ heading, to `MechLib/INDEX.md`.
 - `sum_sq_add_le_of_le`: `(s : Finset m) (b e : m → ℝ) {β η N : ℝ} (hβ : 0 ≤ β) (hη : 0 ≤ η) (hN : 0 ≤ N) (hb : ∑ i ∈ s, b i ^ 2 ≤ β ^ 2 * N) (he : ∑ i ∈ s, e i ^ 2 ≤ η ^ 2 * N) : ∑ i ∈ s, (b i + e i) ^ 2 ≤ (β + η) ^ 2 * N`
 - `sum_add_mul`: `(t : Finset n) (b e x : n → ℝ) : ∑ j ∈ t, (b j + e j) * x j = ∑ j ∈ t, b j * x j + ∑ j ∈ t, e j * x j`
 - `sub_le_of_split`: `{s : Finset m} {yb ye : m → ℝ} {i l : m} (hi : i ∈ s) (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, ye p ^ 2 ≤ N) : (yb i + ye i) - (yb l + ye l) ≤ (yb i - yb l) + Real.sqrt (2 * N)`
+- `quadForm_eq_of_ldl`: `(t : Finset n) (r : Finset k) (A : n → n → ℝ) (L : n → k → ℝ) (D : k → ℝ) (hA : ∀ j ∈ t, ∀ l ∈ t, A j l = ∑ q ∈ r, L j q * D q * L l q) (x : n → ℝ) : ∑ j ∈ t, ∑ l ∈ t, x j * A j l * x l = ∑ q ∈ r, D q * (∑ j ∈ t, L j q * x j) ^ 2`
+- `quadForm_nonneg_of_ldl`: `(t : Finset n) (r : Finset k) (A : n → n → ℝ) (L : n → k → ℝ) (D : k → ℝ) (hA : ∀ j ∈ t, ∀ l ∈ t, A j l = ∑ q ∈ r, L j q * D q * L l q) (hD : ∀ q ∈ r, 0 ≤ D q) (x : n → ℝ) : 0 ≤ ∑ j ∈ t, ∑ l ∈ t, x j * A j l * x l`
+- `sum_sq_mulVec_le_of_ldl`: `[DecidableEq n] (s : Finset m) (t : Finset n) (r : Finset k) (A : m → n → ℝ) (L : n → k → ℝ) (D : k → ℝ) {lam : ℝ} (hF : ∀ j ∈ t, ∀ l ∈ t, (if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l = ∑ q ∈ r, L j q * D q * L l q) (hD : ∀ q ∈ r, 0 ≤ D q) (x : n → ℝ) : ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 ≤ lam * ∑ j ∈ t, x j ^ 2`
 
 ## `MechLib/OrderStatistics.lean`: The top two of exchangeable numbers
 
@@ -447,6 +472,10 @@ heading, to `MechLib/INDEX.md`.
 - `le_logSumExp`: `(hi : i ∈ s) : z i ≤ logSumExp s z`
 - `logSumExp_le`: `(hs : s.Nonempty) {M : ℝ} (hz : ∀ j ∈ s, z j ≤ M) : logSumExp s z ≤ M + Real.log s.card`
 - `softmax_eq_exp_sub_logSumExp`: `(hs : s.Nonempty) : softmax s z i = Real.exp (z i - logSumExp s z)`
+- `softmax_le_exp_mul_softmax`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hi : i ∈ s) : softmax s z' i ≤ Real.exp (2 * δ) * softmax s z i`
+- `exp_neg_mul_softmax_le`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hi : i ∈ s) : Real.exp (-(2 * δ)) * softmax s z i ≤ softmax s z' i`
+- `sum_abs_softmax_sub_le`: `{z' : ι → ℝ} {δ : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) : ∑ i ∈ s, |softmax s z' i - softmax s z i| ≤ Real.exp (2 * δ) - 1`
+- `abs_softmaxAverage_sub_le`: `{z' v' : ι → ℝ} {δ η V : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z' j - z j| ≤ δ) (hv : ∀ j ∈ s, |v' j - v j| ≤ η) (hV : ∀ j ∈ s, |v j| ≤ V) : |∑ j ∈ s, softmax s z' j * v' j - ∑ j ∈ s, softmax s z j * v j| ≤ (Real.exp (2 * δ) - 1) * V + η`
 
 ## `MechLib/Symmetry.lean`: Symmetry and counting
 

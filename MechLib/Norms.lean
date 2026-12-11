@@ -20,6 +20,11 @@ the theorems below give such bounds from sums of entries, with no eigenvalue com
   three and still needs only sums and products.
 * A quadratic form is at most `(R + C) / 2 * ‖x‖²` (`quadForm_le`), and nonnegative when the
   matrix is symmetric and diagonally dominant (`quadForm_nonneg_of_diagDominant`).
+* Certificates by factorization, checked entry by entry with products and sums: `A = L D Lᵀ`
+  gives `xᵀ A x = ∑ q, D q (∑ j, L j q x j)²` (`quadForm_eq_of_ldl`), so `D ≥ 0` makes the form
+  nonnegative (`quadForm_nonneg_of_ldl`); with `λ I - AᵀA = L D Lᵀ` and `D ≥ 0`,
+  `‖A x‖² ≤ λ ‖x‖²`, that is `σ₁(A)² ≤ λ` (`sum_sq_mulVec_le_of_ldl`). The factors come from an
+  `LDLᵀ` (Cholesky) decomposition computed offline; `L` need not be triangular for the theorems.
 * Products: Frobenius bounds multiply (`sum_sq_mul_le_frobenius`), and bounds of the form
   `‖A y‖² ≤ a * ‖y‖²` compose (`sum_sq_comp_le`): `σ₁(A B) ≤ σ₁(A) * σ₁(B)`.
 * From a bound on `‖y‖²` to entries: two entries differ by at most `√(2 * N)`
@@ -338,6 +343,68 @@ theorem sub_le_of_split {s : Finset m} {yb ye : m → ℝ} {i l : m} (hi : i ∈
     (hl : l ∈ s) (hil : i ≠ l) {N : ℝ} (h : ∑ p ∈ s, ye p ^ 2 ≤ N) :
     (yb i + ye i) - (yb l + ye l) ≤ (yb i - yb l) + Real.sqrt (2 * N) := by
   have := sub_le_sqrt_of_sum_sq_le hi hl hil h
+  linarith
+
+/-- A quadratic form with a factorization `A = L D Lᵀ`: `xᵀ A x = ∑ q, D q (∑ j, L j q x j)²`. -/
+theorem quadForm_eq_of_ldl (t : Finset n) (r : Finset k) (A : n → n → ℝ) (L : n → k → ℝ)
+    (D : k → ℝ)
+    (hA : ∀ j ∈ t, ∀ l ∈ t, A j l = ∑ q ∈ r, L j q * D q * L l q) (x : n → ℝ) :
+    ∑ j ∈ t, ∑ l ∈ t, x j * A j l * x l = ∑ q ∈ r, D q * (∑ j ∈ t, L j q * x j) ^ 2 := by
+  have e1 : ∑ j ∈ t, ∑ l ∈ t, x j * A j l * x l
+      = ∑ j ∈ t, ∑ l ∈ t, ∑ q ∈ r, D q * (L j q * x j) * (L l q * x l) := by
+    refine sum_congr rfl fun j hj => sum_congr rfl fun l hl => ?_
+    rw [hA j hj l hl, mul_sum, sum_mul]
+    refine sum_congr rfl fun q _ => ?_
+    ring
+  rw [e1]
+  have e2 : ∀ q ∈ r, D q * (∑ j ∈ t, L j q * x j) ^ 2
+      = ∑ j ∈ t, ∑ l ∈ t, D q * (L j q * x j) * (L l q * x l) := by
+    intro q _
+    rw [sq, sum_mul_sum, mul_sum]
+    refine sum_congr rfl fun j _ => ?_
+    rw [mul_sum]
+    refine sum_congr rfl fun l _ => ?_
+    ring
+  rw [sum_congr rfl e2]
+  calc ∑ j ∈ t, ∑ l ∈ t, ∑ q ∈ r, D q * (L j q * x j) * (L l q * x l)
+      = ∑ j ∈ t, ∑ q ∈ r, ∑ l ∈ t, D q * (L j q * x j) * (L l q * x l) :=
+        sum_congr rfl fun j _ => sum_comm
+    _ = ∑ q ∈ r, ∑ j ∈ t, ∑ l ∈ t, D q * (L j q * x j) * (L l q * x l) := sum_comm
+
+/-- A certificate that a quadratic form is nonnegative: `A = L D Lᵀ` with `D ≥ 0` (an `LDLᵀ`
+    factorization, which a checker can verify entry by entry with products and sums). -/
+theorem quadForm_nonneg_of_ldl (t : Finset n) (r : Finset k) (A : n → n → ℝ) (L : n → k → ℝ)
+    (D : k → ℝ) (hA : ∀ j ∈ t, ∀ l ∈ t, A j l = ∑ q ∈ r, L j q * D q * L l q)
+    (hD : ∀ q ∈ r, 0 ≤ D q) (x : n → ℝ) :
+    0 ≤ ∑ j ∈ t, ∑ l ∈ t, x j * A j l * x l := by
+  rw [quadForm_eq_of_ldl t r A L D hA x]
+  exact sum_nonneg fun q hq => mul_nonneg (hD q hq) (sq_nonneg _)
+
+/-- The size of a matrix-vector product from a factorization: if `λ I - AᵀA = L D Lᵀ` with
+    `D ≥ 0`, then `‖A x‖² ≤ λ ‖x‖²`, that is `σ₁(A)² ≤ λ`. -/
+theorem sum_sq_mulVec_le_of_ldl [DecidableEq n] (s : Finset m) (t : Finset n) (r : Finset k)
+    (A : m → n → ℝ) (L : n → k → ℝ) (D : k → ℝ) {lam : ℝ}
+    (hF : ∀ j ∈ t, ∀ l ∈ t, (if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l
+      = ∑ q ∈ r, L j q * D q * L l q)
+    (hD : ∀ q ∈ r, 0 ≤ D q) (x : n → ℝ) :
+    ∑ i ∈ s, (∑ j ∈ t, A i j * x j) ^ 2 ≤ lam * ∑ j ∈ t, x j ^ 2 := by
+  have h := quadForm_nonneg_of_ldl t r
+    (fun j l => (if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l) L D hF hD x
+  rw [sum_sq_mulVec_eq_quadForm]
+  have e : ∑ j ∈ t, ∑ l ∈ t, x j * ((if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l) * x l
+      = lam * ∑ j ∈ t, x j ^ 2 - ∑ j ∈ t, ∑ l ∈ t, x j * (∑ i ∈ s, A i j * A i l) * x l := by
+    have e1 : ∀ j ∈ t, ∑ l ∈ t, x j * ((if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l) * x l
+        = lam * x j ^ 2 - ∑ l ∈ t, x j * (∑ i ∈ s, A i j * A i l) * x l := by
+      intro j hj
+      have : ∀ l, x j * ((if j = l then lam else 0) - ∑ i ∈ s, A i j * A i l) * x l
+          = (if j = l then lam * x j * x l else 0) - x j * (∑ i ∈ s, A i j * A i l) * x l := by
+        intro l
+        split_ifs <;> ring
+      simp_rw [this, sum_sub_distrib, sum_ite_eq]
+      simp only [hj, ↓reduceIte]
+      ring
+    rw [sum_congr rfl e1, sum_sub_distrib, mul_sum]
+  rw [e] at h
   linarith
 
 end MechLib

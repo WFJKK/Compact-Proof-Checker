@@ -28,6 +28,7 @@ import MechLib.ChiSquare
 import MechLib.GaussianCaps
 import MechLib.GaussianOrthants
 import MechLib.Concentration
+import MechLib.Normalization
 
 /-!
 # MechLib
