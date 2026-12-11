@@ -29,6 +29,8 @@ import MechLib.GaussianCaps
 import MechLib.GaussianOrthants
 import MechLib.Concentration
 import MechLib.Normalization
+import MechLib.Rotary
+import MechLib.Convolution
 
 /-!
 # MechLib

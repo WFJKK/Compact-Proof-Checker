@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-394 declarations in 30 files.
+410 declarations in 32 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -117,6 +117,15 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `exists_corner_ge_of_convexOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f x ≤ f y`
 - `le_of_convexOn_of_corners`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} {M : ℝ} (hf : ConvexOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) (hM : ∀ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) → f y ≤ M) : f x ≤ M`
 - `exists_corner_le_of_concaveOn`: `{f : (ι → ℝ) → ℝ} {l u x : ι → ℝ} (hf : ConcaveOn ℝ (univ.pi fun i => Icc (l i) (u i)) f) (hx : ∀ i, l i ≤ x i ∧ x i ≤ u i) : ∃ y : ι → ℝ, (∀ i, y i = l i ∨ y i = u i) ∧ f y ≤ f x`
+
+## `MechLib/Convolution.lean`: Convolutions
+
+- `conv1` (definition): `(s : Finset ℤ) (w x : ℤ → ℝ) (i : ℤ) : ℝ`
+- `conv1_shift`: `(c i : ℤ) : conv1 s w (fun t => x (t - c)) i = conv1 s w x (i - c)`
+- `conv1_add`: `(i : ℤ) : conv1 s w (fun t => x t + y t) i = conv1 s w x i + conv1 s w y i`
+- `conv1_smul`: `(a : ℝ) (i : ℤ) : conv1 s w (fun t => a * x t) i = a * conv1 s w x i`
+- `abs_conv1_le`: `{M : ℝ} (hx : ∀ t, |x t| ≤ M) (i : ℤ) : |conv1 s w x i| ≤ (∑ j ∈ s, |w j|) * M`
+- `sum_sq_conv1_le`: `(I T : Finset ℤ) (hx : ∀ t ∉ T, x t = 0) : ∑ i ∈ I, conv1 s w x i ^ 2 ≤ (∑ j ∈ s, |w j|) ^ 2 * ∑ t ∈ T, x t ^ 2`
 
 ## `MechLib/Events.lean`: Probabilities of events, bounded through pieces
 
@@ -427,6 +436,19 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `sum_le_sum_of_threshold`: `{s A T : Finset ι} {p : ι → ℝ} {c : ℝ} (hA : A ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, c ≤ p i) (hout : ∀ j ∈ s, j ∉ T → p j ≤ c) : ∑ i ∈ A, p i ≤ ∑ i ∈ T, p i`
 - `sum_ge_sum_of_threshold`: `{s A T : Finset ι} {p : ι → ℝ} {c : ℝ} (hA : A ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, p i ≤ c) (hout : ∀ j ∈ s, j ∉ T → c ≤ p j) : ∑ i ∈ T, p i ≤ ∑ i ∈ A, p i`
 - `twoKindAverage_le_of_threshold`: `[DecidableEq ι] {s A T : Finset ι} {p : ι → ℝ} {c q₁ q₂ v₁ v₂ : ℝ} (hp : ∀ i ∈ s, 0 < p i) (hs : s.Nonempty) (hA : A ⊆ s) (hTs : T ⊆ s) (hcard : A.card = T.card) (hT : ∀ i ∈ T, c ≤ p i) (hout : ∀ j ∈ s, j ∉ T → p j ≤ c) (hq₁ : 0 < q₁) (hq₂ : 0 < q₂) (hv : v₂ ≤ v₁) : (q₁ * (∑ i ∈ A, p i) * v₁ + q₂ * (∑ i ∈ s \ A, p i) * v₂) / (q₁ * ∑ i ∈ A, p i + q₂ * ∑ i ∈ s \ A, p i) ≤ (q₁ * (∑ i ∈ T, p i) * v₁ + q₂ * (∑ i ∈ s \ T, p i) * v₂) / (q₁ * ∑ i ∈ T, p i + q₂ * ∑ i ∈ s \ T, p i)`
+
+## `MechLib/Rotary.lean`: Rotary position embeddings (RoPE)
+
+- `rot` (definition): `(α : ℝ) (u : ℝ × ℝ) : ℝ × ℝ`
+- `dot2` (definition): `(u v : ℝ × ℝ) : ℝ`
+- `rope` (definition): `(θ : ι → ℝ) (m : ℝ) (x : ι → ℝ × ℝ) (k : ι) : ℝ × ℝ`
+- `pairDot` (definition): `(s : Finset ι) (x y : ι → ℝ × ℝ) : ℝ`
+- `dot2_rot_rot`: `(α β : ℝ) (u v : ℝ × ℝ) : dot2 (rot α u) (rot β v) = dot2 (rot (α - β) u) v`
+- `dot2_rot_self`: `(α : ℝ) (u : ℝ × ℝ) : dot2 (rot α u) (rot α u) = dot2 u u`
+- `pairDot_rope`: `(s : Finset ι) (θ : ι → ℝ) (m n : ℝ) (q k : ι → ℝ × ℝ) : pairDot s (rope θ m q) (rope θ n k) = pairDot s (rope θ (m - n) q) k`
+- `pairDot_rope_add`: `(s : Finset ι) (θ : ι → ℝ) (m n c : ℝ) (q k : ι → ℝ × ℝ) : pairDot s (rope θ (m + c) q) (rope θ (n + c) k) = pairDot s (rope θ m q) (rope θ n k)`
+- `pairDot_rope_self`: `(s : Finset ι) (θ : ι → ℝ) (m : ℝ) (q : ι → ℝ × ℝ) : pairDot s (rope θ m q) (rope θ m q) = pairDot s q q`
+- `pairDot_rope_same`: `(s : Finset ι) (θ : ι → ℝ) (m : ℝ) (q k : ι → ℝ × ℝ) : pairDot s (rope θ m q) (rope θ m k) = pairDot s q k`
 
 ## `MechLib/RowSpread.lean`: The spread of a row, through a product
 
