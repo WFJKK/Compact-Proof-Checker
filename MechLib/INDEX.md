@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-650 declarations in 57 files.
+654 declarations in 58 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -508,6 +508,13 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `sum_sq_rmsNorm_sub_le`: `(hε : 0 < ε) : ∑ i ∈ s, (rmsNorm s ε x i - rmsNorm s ε y i) ^ 2 ≤ (∑ i ∈ s, (x i - y i) ^ 2) / ε`
 - `sum_sq_center_sub_le`: `: ∑ i ∈ s, ((x i - (∑ k ∈ s, x k) / s.card) - (y i - (∑ k ∈ s, y k) / s.card)) ^ 2 ≤ ∑ i ∈ s, (x i - y i) ^ 2`
 - `sum_sq_layerNorm_sub_le`: `(hε : 0 < ε) : ∑ i ∈ s, (layerNorm s ε x i - layerNorm s ε y i) ^ 2 ≤ (∑ i ∈ s, (x i - y i) ^ 2) / ε`
+
+## `MechLib/NormalizationFloor.lean`: LayerNorm and RMSNorm with a floor on the variance
+
+- `mul_sq_sqrt_sub_le`: `{n ε X Y : ℝ} (hn : 0 < n) (hε : 0 < ε) : n * (√(Y ^ 2 / n + ε) - √(X ^ 2 / n + ε)) ^ 2 ≤ (Y - X) ^ 2`
+- `sq_sqrt_sum_sq_sub_le`: `(s : Finset ι) (x y : ι → ℝ) : (√(∑ i ∈ s, y i ^ 2) - √(∑ i ∈ s, x i ^ 2)) ^ 2 ≤ ∑ i ∈ s, (x i - y i) ^ 2`
+- `sum_sq_rmsNorm_sub_le_of_floor`: `{s : Finset ι} (hs : s.Nonempty) {ε μ : ℝ} (hε : 0 < ε) (hμ : 0 ≤ μ) {x y : ι → ℝ} (hx : μ ≤ (∑ j ∈ s, x j ^ 2) / s.card) : ∑ i ∈ s, (rmsNorm s ε x i - rmsNorm s ε y i) ^ 2 ≤ 4 * (∑ i ∈ s, (x i - y i) ^ 2) / (μ + ε)`
+- `sum_sq_layerNorm_sub_le_of_floor`: `{s : Finset ι} (hs : s.Nonempty) {ε μ : ℝ} (hε : 0 < ε) (hμ : 0 ≤ μ) {x y : ι → ℝ} (hx : μ ≤ (∑ j ∈ s, (x j - (∑ k ∈ s, x k) / s.card) ^ 2) / s.card) : ∑ i ∈ s, (layerNorm s ε x i - layerNorm s ε y i) ^ 2 ≤ 4 * (∑ i ∈ s, (x i - y i) ^ 2) / (μ + ε)`
 
 ## `MechLib/Norms.lean`: Sizes of matrix-vector products, from numbers one can compute exactly
 
