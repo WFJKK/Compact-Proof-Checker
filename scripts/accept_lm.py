@@ -242,15 +242,34 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
         receipt.update(status="rejected", reason=f"axioms beyond the standard three: {axioms}")
         return receipt
     opts = [f"--prec={prec}"] + (["--rows"] if rows else [])
-    probe = A.run_boxed(ws, [ac, "lmprobe", prot, checker] + opts + [str(model_path.resolve()), "--"] + pairs, env,
-                        mode, timeout_s, read + [str(model_path.resolve().parent)], job="lmprobe")
-    runs, last = probe_lines(probe)
+    # the candidate's code as machine code where it can be built (policy v18 of networks); the arithmetic on the
+    # weights is the runner's own compiled code either way
+    native, native_note = None, "not built (ACCEPT_NATIVE=0)"
+    if A.NATIVE:
+        native, native_note, _ = A.native_library([(prot, "")] + [(m, "") for m in order], {}, ws, env, mode, lean,
+                                                  work, A.NATIVE_TIMEOUT_S)
+
+    def probe_run(files: list[str], job: str, limit: float, more_read: list[str]) -> tuple[list[dict], dict, dict]:
+        nonlocal native, native_note
+        nat = [f"--native={native}"] if native else []
+        res = A.run_boxed(ws, [ac, "lmprobe", prot, checker] + opts + nat + files + ["--"] + pairs, env, mode,
+                          limit, read + more_read + ([str(Path(native).parent)] if native else []), job=job)
+        runs, last = probe_lines(res)
+        died = res["rc"] != 0 and not res["timed_out"] and last.get("status") != "ok"
+        if native and (last.get("status") == "native_failed" or died):
+            why = last.get("reason") or A.excerpt(res["stderr"])
+            native_note = f"{native_note}; its run failed ({why}), so the run was interpreted"
+            native = None
+            return probe_run(files, job + "-interpreted", limit, more_read)
+        return runs, last, res
+
+    runs, last, probe = probe_run([str(model_path.resolve())], "lmprobe", timeout_s, [str(model_path.resolve().parent)])
     if not runs or last.get("status") != "ok":
         receipt.update(status="rejected", reason=f"the checker's run: {last or A.excerpt(probe['stderr'])}")
         return receipt
     run = runs[0]
     receipt.update(status="accepted", axioms=axioms, run="compiled", execution_assurance="compiled_instance",
-                   kernel=verdict, policy=POLICY, prec=prec)
+                   kernel=verdict, policy=POLICY, prec=prec, native=native_note)
     bound = None if run["bound"] is None else frac(run["bound"])
     if bound is None:
         receipt["claim"] = None
@@ -279,9 +298,8 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     scoring = {"description_size": size, "size_budget": budget, "weight_bits": bits}
     if bound is not None and last_bits:
         copies = [last_bits_copy(model, model_path, lv, ws / "last_bits") for lv in LAST_BITS_LEVELS]
-        lb = A.run_boxed(ws, [ac, "lmprobe", prot, checker] + opts + [str(c) for c in copies] + ["--"] + pairs,
-                         env, mode, timeout_s * len(copies), read + [str(ws / "last_bits")], job="lmprobe-last-bits")
-        lruns, llast = probe_lines(lb)
+        lruns, llast, lb = probe_run([str(c) for c in copies], "lmprobe-last-bits", timeout_s * len(copies),
+                                     [str(ws / "last_bits")])
         most = bound + LAST_BITS_SLACK * abs(bound)
         rows_out = []
         for lv, r in zip(LAST_BITS_LEVELS, lruns + [None] * len(LAST_BITS_LEVELS)):
