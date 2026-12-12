@@ -207,3 +207,20 @@ def test_false_proofs_are_refused(model, tmp_path, source, why):
     path, _, _ = model
     r = submit(tmp_path, path, source)
     assert r["status"] == "rejected", (why, r)
+
+
+def test_compile_gives_lean_messages_and_a_preview(model, tmp_path):
+    path, _, _ = model
+    ws = tmp_path / "ws"
+    (ws / "Candidate").mkdir(parents=True)
+    (ws / "Candidate" / "Brute.lean").write_text(BRUTE)
+    (ws / "Candidate" / "Bad.lean").write_text("import Candidate.Brute\n\ntheorem x : (1 : Nat) = 2 := rfl\n")
+    out = accept_lm.compile_cmd(ws, "Candidate/Bad.lean", path, REPO, tmp_path / "work", MODE, "t")
+    assert not out["ok"] and out["module"] == "Candidate.Bad"
+    assert out["messages"].startswith("Candidate/Bad.lean:3:") and "error" in out["messages"]
+    out = accept_lm.compile_cmd(ws, "Candidate/Brute.lean", path, REPO, tmp_path / "work", MODE, "t",
+                                checker="Candidate.Brute.D")
+    assert out["ok"] and out["compiled"] == ["Candidate.Brute"], out
+    p = out["preview"]
+    assert p["ratio"] == 1 and p["bill"] > 0 and 0 < p["description_size"] <= p["size_budget"]
+    assert p["bound"] is not None

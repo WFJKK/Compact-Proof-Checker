@@ -3,6 +3,12 @@
     python3 scripts/accept_lm.py submit <candidate folder> <model.json> --repo <pipeline repo>
         --work <folder> [--mode landlock|process|...] [--name <protected name>] [--timeout <seconds>]
         [--no-last-bits]
+    python3 scripts/accept_lm.py compile <workspace> Candidate/<Name>.lean <model.json> --repo <pipeline repo>
+        --work <folder> [--mode ...] [--name ...] [--checker <constant> [--prec F] [--rows]]
+
+`compile` is what a session's lean_check needs: the module and the workspace modules it imports, compiled
+against the claim's protected module, with Lean's messages; with `--checker`, a preview of the scoring (the
+description size against the budget, and one run on the model: bound, bill, length against brute force's).
 
 The candidate's folder holds the sources of its modules and `manifest.json`:
 
@@ -171,25 +177,12 @@ def imports_of(text: str) -> list[str]:
     return re.findall(r"^\s*import\s+(\S+)", text, re.M)
 
 
-def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name: str | None,
-           timeout_s: int | None = None, last_bits: bool = True) -> dict:
-    A._repo, A._work = repo.resolve(), work.resolve()
-    t0 = time.time()
-    model = json.loads(model_path.read_text())
-    name = name or re.sub(r"[^A-Za-z0-9_]", "_", str(model.get("model", model_path.stem)))
+def protected_workspace(model: dict, model_path: Path, work: Path, mode: str, name: str, t0: float):
+    """A fresh workspace with the claim's protected module compiled in it: (ws, src, prot, lean, lp, mode)."""
     prot = f"Protected.LM_{name}"
-    manifest = json.loads((cdir / "manifest.json").read_text())
-    if manifest.get("task") != "lm":
-        raise A.Reject('the manifest is not for a language model ("task": "lm")')
-    checker, sound = manifest["checker"], manifest["sound"]
-    prec = int(manifest.get("prec", 64))
-    if not 1 <= prec <= MAX_PREC:
-        raise A.Reject(f"the precision must be between 1 and {MAX_PREC} bits, not {prec}")
-    rows = bool(manifest.get("rows", False))
-    timeout_s = timeout_s or A.COMPILE_TIMEOUT_S
     lean, lp = A.lean_binary(), A.lean_path()
     mode = A.box_mode(mode)
-    ws = (work / "lm" / f"{name}-{int(t0)}").resolve()
+    ws = (work / "lm" / f"{name}-{int(t0 * 1000)}").resolve()
     src = ws / "src"
     (src / "Protected").mkdir(parents=True, exist_ok=True)
     psrc = src / "Protected" / f"LM_{name}.lean"
@@ -197,16 +190,19 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     res = A.compile_module(ws, src, prot, psrc, lean, lp, mode)
     if res["rc"] != 0:
         raise A.Infra(f"the protected module does not compile: {A.excerpt(res['stderr'] + res['stdout'])}")
-    # the candidate's modules, in the order of their imports
-    texts: dict[str, str] = {}
-    for rel in manifest["modules"]:
-        text = (cdir / rel).read_text()
-        mod = rel.removesuffix(".lean").replace("/", ".")
+    return ws, src, prot, lean, lp, mode
+
+
+def compile_modules(ws: Path, src: Path, texts: dict[str, str], prot: str, lean, lp, mode: str):
+    """Compile the candidate's modules (name -> source) in the order of their imports, against the protected
+    module: (order, oleans, pairs, trusted). A module that does not compile raises Reject with Lean's messages,
+    and its name in the exception's `module`."""
+    for mod in texts:
         if not mod.startswith("Candidate."):
-            raise A.Reject(f"{rel}: candidate modules live under Candidate/")
-        (src / rel).parent.mkdir(parents=True, exist_ok=True)
-        (src / rel).write_text(text)
-        texts[mod] = text
+            raise A.Reject(f"{mod}: candidate modules live under Candidate/")
+        f = src / (mod.replace(".", "/") + ".lean")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(texts[mod])
     trusted = {prot}
     for mod, text in texts.items():
         for imp in imports_of(text):
@@ -216,17 +212,41 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
                 raise A.Reject(f"{mod} imports {imp}; allowed: CompactCheck, MechLib, Mathlib, {prot}, the candidate's")
             trusted.add(imp)
     order = A.order_modules({m: [i for i in imports_of(t) if i in texts] for m, t in texts.items()})
-    oleans, pairs = [], []
+    oleans, pairs, messages = [], [], {}
     for mod in order:
         res = A.compile_module(ws, src, mod, src / (mod.replace(".", "/") + ".lean"), lean, lp, mode, kernel=False)
+        messages[mod] = (res["stdout"] + res["stderr"]).strip().replace(str(src) + os.sep, "")
         if res["rc"] != 0:
-            raise A.Reject(f"{mod} does not compile: {A.excerpt(res['stderr'] + res['stdout'])}")
+            err = A.Reject(f"{mod} does not compile: {A.excerpt(messages[mod])}")
+            err.module, err.messages = mod, messages[mod]
+            raise err
         oleans.append(res["olean"])
         pairs.append(f"{mod}={res['olean']}")
+    return order, oleans, pairs, sorted(trusted), messages
+
+
+def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name: str | None,
+           timeout_s: int | None = None, last_bits: bool = True) -> dict:
+    A._repo, A._work = repo.resolve(), work.resolve()
+    t0 = time.time()
+    model = json.loads(model_path.read_text())
+    name = name or re.sub(r"[^A-Za-z0-9_]", "_", str(model.get("model", model_path.stem)))
+    manifest = json.loads((cdir / "manifest.json").read_text())
+    if manifest.get("task") != "lm":
+        raise A.Reject('the manifest is not for a language model ("task": "lm")')
+    checker, sound = manifest["checker"], manifest["sound"]
+    prec = int(manifest.get("prec", 64))
+    if not 1 <= prec <= MAX_PREC:
+        raise A.Reject(f"the precision must be between 1 and {MAX_PREC} bits, not {prec}")
+    rows = bool(manifest.get("rows", False))
+    timeout_s = timeout_s or A.COMPILE_TIMEOUT_S
+    ws, src, prot, lean, lp, mode = protected_workspace(model, model_path, work, mode, name, t0)
+    texts = {rel.removesuffix(".lean").replace("/", "."): (cdir / rel).read_text() for rel in manifest["modules"]}
+    order, oleans, pairs, trusted, _ = compile_modules(ws, src, texts, prot, lean, lp, mode)
     env = A.box_env(ws, lean, lp)
     read = [str(A.toolchain_root(lean)), str(A.LEAN_PROJECT)] + lp
     ac = str(A.acceptcheck_binary())
-    snd = A.run_boxed(ws, [ac, "lmsound", prot, checker, sound] + sorted(trusted) + ["--"] + oleans, env, mode,
+    snd = A.run_boxed(ws, [ac, "lmsound", prot, checker, sound] + trusted + ["--"] + oleans, env, mode,
                       A.COMPILE_TIMEOUT_S, read, job="lmsound")
     verdict = A.last_json(snd["stdout"]) or {}
     receipt = {"task": "lm", "protected": prot, "checker": checker, "sound": sound,
@@ -285,7 +305,7 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     receipt["run_ms"] = run["ms"]
     # scoring: the description-size budget and the last-bits test (policy lm-v1)
     reasons = []
-    size_res = A.run_boxed(ws, [ac, "size", checker] + sorted(trusted) + ["--"] + oleans, env, mode,
+    size_res = A.run_boxed(ws, [ac, "size", checker] + trusted + ["--"] + oleans, env, mode,
                            A.CHECK_TIMEOUT_S, read, job="size")
     size = (A.last_json(size_res["stdout"]) or {}).get("size")
     bits = weight_bits_lm(model, model_path)
@@ -327,6 +347,74 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     return receipt
 
 
+def workspace_modules(workspace: Path, path: str) -> dict[str, str]:
+    """The module saved at `path` in the workspace and the workspace modules it imports, transitively."""
+    root = path.removesuffix(".lean").replace("/", ".")
+    texts: dict[str, str] = {}
+    todo = [root]
+    while todo:
+        mod = todo.pop()
+        if mod in texts:
+            continue
+        f = workspace / (mod.replace(".", "/") + ".lean")
+        if not f.is_file() or f.is_symlink():
+            if mod == root:
+                raise A.Reject(f"no module {path} in the workspace")
+            continue  # not a workspace module: compile_modules says whether it may be imported
+        texts[mod] = f.read_text()
+        todo += [i for i in imports_of(texts[mod]) if i.startswith("Candidate.")]
+    return texts
+
+
+def compile_cmd(workspace: Path, path: str, model_path: Path, repo: Path, work: Path, mode: str,
+                name: str | None, checker: str | None = None, prec: int = 64, rows: bool = False,
+                timeout_s: int | None = None) -> dict:
+    """What a session's lean_check needs: the module at `path` and the workspace modules it imports, compiled
+    against the claim's protected module, with Lean's messages. With `checker`, a preview of the scoring: the
+    description size against the budget, and one run on the model (bound, bill, length against brute force's);
+    no kernel check of the soundness theorem and no last-bits runs (submit does both)."""
+    A._repo, A._work = repo.resolve(), work.resolve()
+    t0 = time.time()
+    model = json.loads(model_path.read_text())
+    name = name or re.sub(r"[^A-Za-z0-9_]", "_", str(model.get("model", model_path.stem)))
+    texts = workspace_modules(workspace, path)
+    ws, src, prot, lean, lp, mode = protected_workspace(model, model_path, work, mode, name, t0)
+    module = path.removesuffix(".lean").replace("/", ".")
+    try:
+        order, oleans, pairs, trusted, messages = compile_modules(ws, src, texts, prot, lean, lp, mode)
+    except A.Reject as e:
+        return {"ok": False, "module": getattr(e, "module", module), "protected": prot,
+                "messages": getattr(e, "messages", str(e)), "seconds": round(time.time() - t0, 1)}
+    out = {"ok": True, "module": module, "protected": prot, "messages": messages.get(module, ""),
+           "compiled": order}
+    if checker:
+        if not 1 <= prec <= MAX_PREC:
+            raise A.Reject(f"the precision must be between 1 and {MAX_PREC} bits, not {prec}")
+        env = A.box_env(ws, lean, lp)
+        read = [str(A.toolchain_root(lean)), str(A.LEAN_PROJECT)] + lp
+        ac = str(A.acceptcheck_binary())
+        size_res = A.run_boxed(ws, [ac, "size", checker] + trusted + ["--"] + oleans, env, mode,
+                               A.CHECK_TIMEOUT_S, read, job="size")
+        size = (A.last_json(size_res["stdout"]) or {}).get("size")
+        probe = A.run_boxed(ws, [ac, "lmprobe", prot, checker, f"--prec={prec}"] + (["--rows"] if rows else []) +
+                            [str(model_path.resolve()), "--"] + pairs, env, mode,
+                            timeout_s or A.COMPILE_TIMEOUT_S, read + [str(model_path.resolve().parent)],
+                            job="lmprobe")
+        runs, last = probe_lines(probe)
+        preview = {"description_size": size}
+        if runs and last.get("status") == "ok":
+            r = runs[0]
+            preview["size_budget"] = A.size_budget(r["params"], weight_bits_lm(model, model_path))
+            preview.update(bound=r["bound"], bound_decimal=None if r["bound"] is None else float(frac(r["bound"])),
+                           prec=prec, bill=r["bill"], length=r["length"], brute_length=r["brute_length"],
+                           ratio=r["length"] / r["brute_length"], run_ms=r["ms"])
+        else:
+            preview["run"] = last or A.excerpt(probe["stdout"] + probe["stderr"])
+        out["preview"] = preview
+    out["seconds"] = round(time.time() - t0, 1)
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -340,7 +428,27 @@ def main(argv=None) -> int:
     s.add_argument("--timeout", type=int, help="the most the checker's run may take, in seconds")
     s.add_argument("--no-last-bits", action="store_true",
                    help="skip the last-bits test (two more runs); the proof is then not scored")
+    c = sub.add_parser("compile")
+    c.add_argument("workspace", type=Path)
+    c.add_argument("path", help="the module, Candidate/<Name>.lean")
+    c.add_argument("model", type=Path)
+    c.add_argument("--repo", type=Path, required=True, help="the pipeline repository")
+    c.add_argument("--work", type=Path, required=True)
+    c.add_argument("--mode", default="landlock", choices=A.BOX_MODES)
+    c.add_argument("--name", help="the protected module's name: Protected.LM_<name>")
+    c.add_argument("--checker", help="also preview the scoring of this checker")
+    c.add_argument("--prec", type=int, default=64)
+    c.add_argument("--rows", action="store_true")
+    c.add_argument("--timeout", type=int)
     args = ap.parse_args(argv)
+    if args.cmd == "compile":
+        try:
+            out = compile_cmd(args.workspace, args.path, args.model, args.repo, args.work, args.mode, args.name,
+                              args.checker, args.prec, args.rows, args.timeout)
+        except A.Reject as e:
+            out = {"ok": False, "messages": str(e)}
+        print(json.dumps(out))
+        return 0 if out.get("ok") else 1
     try:
         receipt = submit(args.candidate, args.model, args.repo, args.work, args.mode, args.name, args.timeout,
                          not args.no_last_bits)

@@ -184,6 +184,12 @@ The service
 6. writes a receipt: the bound on the total loss and the mean per token, the model files' digests, the
    axioms, `run: compiled`, the length (bill, E, length, brute force's, the ratio) and the scoring.
 
+`accept_lm.py compile <workspace> Candidate/<Name>.lean <model.json> ...` is what an agent's `lean_check`
+needs: the module and the workspace modules it imports, compiled against the claim's protected module, with
+Lean's messages; with `--checker`, a preview of the scoring (the description size against the budget, and one
+run on the model with its bound, bill and length against brute force's), without the kernel check and the
+last-bits runs, which `submit` does.
+
 The size budget and the last-bits test keep out a checker that holds a copy of the weights: such a checker
 could compute brute force on its copy for free and charge only a gate that checks the copy against the
 weights. The copy does not fit in the budget, and the gate fails on the copies with changed last bits.
