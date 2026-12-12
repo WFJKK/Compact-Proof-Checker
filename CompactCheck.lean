@@ -67,3 +67,9 @@ import CompactCheck.SpecReal
 import CompactCheck.SpecWrong
 import CompactCheck.SpecWrongReal
 import CompactCheck.Kit
+import CompactCheck.LM.Model
+import CompactCheck.LM.Spec
+import CompactCheck.LM.IV
+import CompactCheck.LM.IVSound
+import CompactCheck.LM.Rel
+import CompactCheck.LM.Check
