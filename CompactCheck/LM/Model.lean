@@ -14,10 +14,14 @@ The model is GPT-2's (Radford et al. 2019; Hugging Face's `GPT2LMHeadModel` in e
 * the logits are the final LayerNorm times the token embeddings (the unembedding is tied);
 * the loss at position `t` is `-log softmax(logits_t)[token_{t+1}]`, in nats.
 
-Vectors are lists; a matrix is the list of its rows, and a linear map `x ↦ W x + b` takes the
-rows of `W` as its outputs (the exporter transposes GPT-2's `Conv1D` weights, which are stored
-input by output). Shapes are not checked here: `WellFormed` in `LM/Spec.lean` says which shapes a
-model and a dataset must have.
+Vectors are lists. A matrix is anything with a product with a vector and a lookup of a row
+(`LMMat`): for the spec the list of its rows (`listMat`), with the rows as the outputs of
+`x ↦ W x + b` (the exporter transposes GPT-2's `Conv1D` weights, which are stored input by
+output); for the checker of large models packed integers (`LM/Packed.lean`). Shapes are not checked
+here: `WellFormed` in `LM/Spec.lean` says which shapes a model and a dataset must have.
+
+The numbers in GPT-2's code are rationals of the settings, as the floats the code holds: the
+LayerNorm `ε`, the attention divisor `√(d_head)`, and GELU's `√(2/π)` and `0.044715`.
 
 This file uses only core Lean.
 -/
@@ -42,8 +46,12 @@ class LMNum (α : Type) where
   rsqrt : α → α
   div : α → α → α
   tanh : α → α
-  /-- `√(2 / π)`, the constant in GPT-2's GELU. -/
-  geluC : α
+
+/-- What the model needs of a matrix: its product with a vector, the rows being the outputs, and
+    its row `i` (empty if there is none). -/
+class LMMat (α : Type) (M : Type) where
+  mulVec : M → List α → List α
+  row : M → Nat → List α
 
 /-- The model's settings that are not in the shapes of its weights. -/
 structure Config where
@@ -56,45 +64,47 @@ structure Config where
   /-- Attention scores are divided by this, `√(dModel / heads)` in GPT-2, as the model's code holds
       it. -/
   attnDiv : Rat
+  /-- GELU's `√(2/π)`, as the float the model's code holds. -/
+  geluC : Rat
+  /-- GELU's `0.044715`, as the float the model's code holds. -/
+  geluA : Rat
 deriving Repr
 
 /-- The weights of one block: two LayerNorms (gain and bias), the attention's joint map to queries,
     keys and values and its output map, and the MLP's two maps. -/
-structure Block (α : Type) where
+structure Block (α M : Type) where
   ln1g : List α
   ln1b : List α
   /-- `3 dModel` rows: the queries, then the keys, then the values, each head's after the one
       before. -/
-  attnW : List (List α)
+  attnW : M
   attnB : List α
-  projW : List (List α)
+  projW : M
   projB : List α
   ln2g : List α
   ln2b : List α
-  fcW : List (List α)
+  fcW : M
   fcB : List α
-  mprojW : List (List α)
+  mprojW : M
   mprojB : List α
 
 /-- All the weights: token embeddings (one row per token, also the unembedding), position
     embeddings (one row per position), the blocks in order, and the final LayerNorm. -/
-structure Params (α : Type) where
-  wte : List (List α)
-  wpe : List (List α)
-  blocks : List (Block α)
+structure Params (α M : Type) where
+  wte : M
+  wpe : M
+  blocks : List (Block α M)
   lnfG : List α
   lnfB : List α
 
-/-- The same weights with `f` applied to each number. -/
-def Block.map {α β : Type} (f : α → β) (b : Block α) : Block β :=
-  ⟨b.ln1g.map f, b.ln1b.map f, b.attnW.map (·.map f), b.attnB.map f, b.projW.map (·.map f),
-    b.projB.map f, b.ln2g.map f, b.ln2b.map f, b.fcW.map (·.map f), b.fcB.map f,
-    b.mprojW.map (·.map f), b.mprojB.map f⟩
+/-- The same weights with `f` applied to each number of a vector and `g` to each matrix. -/
+def Block.map {α β M N : Type} (f : α → β) (g : M → N) (b : Block α M) : Block β N :=
+  ⟨b.ln1g.map f, b.ln1b.map f, g b.attnW, b.attnB.map f, g b.projW, b.projB.map f, b.ln2g.map f,
+    b.ln2b.map f, g b.fcW, b.fcB.map f, g b.mprojW, b.mprojB.map f⟩
 
-/-- The same weights with `f` applied to each number. -/
-def Params.map {α β : Type} (f : α → β) (p : Params α) : Params β :=
-  ⟨p.wte.map (·.map f), p.wpe.map (·.map f), p.blocks.map (Block.map f), p.lnfG.map f,
-    p.lnfB.map f⟩
+/-- The same weights with `f` applied to each number of a vector and `g` to each matrix. -/
+def Params.map {α β M N : Type} (f : α → β) (g : M → N) (p : Params α M) : Params β N :=
+  ⟨g p.wte, g p.wpe, p.blocks.map (Block.map f g), p.lnfG.map f, p.lnfB.map f⟩
 
 section model
 
@@ -102,14 +112,21 @@ variable {α : Type} [LMNum α]
 
 open LMNum
 
+/-- A matrix as the list of its rows. -/
+instance listMat : LMMat α (List (List α)) where
+  mulVec W x := W.map fun r => dot r x
+  row W i := W.getD i []
+
+variable {M : Type} [LMMat α M]
+
 /-- `Σᵢ xᵢ`. -/
 def vsum (xs : List α) : α := xs.foldl add zero
 
 /-- Entrywise sum. -/
 def vadd (x y : List α) : List α := List.zipWith add x y
 
-/-- `W x + b`, the rows of `W` being the outputs. -/
-def linear (W : List (List α)) (b x : List α) : List α := vadd (W.map fun r => dot r x) b
+/-- `W x + b`. -/
+def linear (W : M) (b x : List α) : List α := vadd (LMMat.mulVec W x) b
 
 /-- The largest entry (`zero` for no entries). -/
 def vmax : List α → α
@@ -126,10 +143,11 @@ def layerNorm (eps : Rat) (g b x : List α) : List α :=
   let r := rsqrt (add v (ofRat eps))
   vadd (List.zipWith (fun di gi => mul (mul di r) gi) d g) b
 
-/-- GPT-2's GELU: `x / 2 * (1 + tanh (√(2/π) * (x + 0.044715 x³)))`. -/
-def gelu (x : α) : α :=
+/-- GPT-2's GELU: `x / 2 * (1 + tanh (c (x + a x³)))`, with `c = √(2/π)` and `a = 0.044715` as the
+    model's code holds them. -/
+def gelu (cfg : Config) (x : α) : α :=
   mul (mul (ofRat (1 / 2)) x)
-    (add (ofRat 1) (tanh (mul geluC (add x (mul (ofRat (44715 / 1000000)) (mul x (mul x x)))))))
+    (add (ofRat 1) (tanh (mul (ofRat cfg.geluC) (add x (mul (ofRat cfg.geluA) (mul x (mul x x)))))))
 
 /-- Softmax: `exp (zᵢ - m) / Σⱼ exp (zⱼ - m)` with `m` the largest entry, which is
     `exp zᵢ / Σⱼ exp zⱼ` over the reals. -/
@@ -152,7 +170,7 @@ def column (vs : List (List α)) (j : Nat) : List α := vs.map fun v => v.getD j
     `t`, and its scores are the query's products with the keys divided by `attnDiv`. Each head
     outputs the softmax-weighted sum of its values; the heads' outputs are concatenated in order
     and go through the output map. -/
-def attention (cfg : Config) (blk : Block α) (xs : List (List α)) : List (List α) :=
+def attention (cfg : Config) (blk : Block α M) (xs : List (List α)) : List (List α) :=
   let dh := cfg.dModel / cfg.heads
   let qkv := xs.map (linear blk.attnW blk.attnB)
   let c := ofRat (1 / cfg.attnDiv)
@@ -168,22 +186,22 @@ def attention (cfg : Config) (blk : Block α) (xs : List (List α)) : List (List
     linear blk.projW blk.projB heads
 
 /-- The MLP: GELU between the two linear maps. -/
-def mlp (blk : Block α) (x : List α) : List α :=
-  linear blk.mprojW blk.mprojB ((linear blk.fcW blk.fcB x).map gelu)
+def mlp (cfg : Config) (blk : Block α M) (x : List α) : List α :=
+  linear blk.mprojW blk.mprojB ((linear blk.fcW blk.fcB x).map (gelu cfg))
 
 /-- One block on the whole sequence: `x + attention (LN₁ x)`, then `y + mlp (LN₂ y)` at each
     position. -/
-def block (cfg : Config) (xs : List (List α)) (blk : Block α) : List (List α) :=
+def block (cfg : Config) (xs : List (List α)) (blk : Block α M) : List (List α) :=
   let a := attention cfg blk (xs.map (layerNorm cfg.eps blk.ln1g blk.ln1b))
   let ys := List.zipWith vadd xs a
-  List.zipWith vadd ys (ys.map fun y => mlp blk (layerNorm cfg.eps blk.ln2g blk.ln2b y))
+  List.zipWith vadd ys (ys.map fun y => mlp cfg blk (layerNorm cfg.eps blk.ln2g blk.ln2b y))
 
 /-- The logits at every position of the token sequence `toks`. -/
-def logits (cfg : Config) (P : Params α) (toks : List Nat) : List (List α) :=
+def logits (cfg : Config) (P : Params α M) (toks : List Nat) : List (List α) :=
   let x0 := (List.range toks.length).map fun t =>
-    vadd (P.wte.getD (toks.getD t 0) []) (P.wpe.getD t [])
+    vadd (LMMat.row P.wte (toks.getD t 0)) (LMMat.row P.wpe t)
   let xs := P.blocks.foldl (block cfg) x0
-  xs.map fun x => P.wte.map fun e => dot e (layerNorm cfg.eps P.lnfG P.lnfB x)
+  xs.map fun x => LMMat.mulVec P.wte (layerNorm cfg.eps P.lnfG P.lnfB x)
 
 /-- The loss of logits `z` on the label `y`: `-log softmax(z)[y] = log Σᵢ exp (zᵢ - m) + m - z_y`,
     with `m` the largest logit. -/
@@ -193,12 +211,12 @@ def tokenLoss (z : List α) (y : Nat) : α :=
 
 /-- The sum of the next-token losses on a sequence: at each position but the last, the loss of
     its logits on the next token. -/
-def seqLoss (cfg : Config) (P : Params α) (toks : List Nat) : α :=
+def seqLoss (cfg : Config) (P : Params α M) (toks : List Nat) : α :=
   let z := logits cfg P toks
   vsum ((List.range (toks.length - 1)).map fun t => tokenLoss (z.getD t []) (toks.getD (t + 1) 0))
 
 /-- The sum of the next-token losses over a dataset of sequences. -/
-def totalLoss (cfg : Config) (P : Params α) (data : List (List Nat)) : α :=
+def totalLoss (cfg : Config) (P : Params α M) (data : List (List Nat)) : α :=
   vsum (data.map (seqLoss cfg P))
 
 end model

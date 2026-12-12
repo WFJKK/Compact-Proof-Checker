@@ -72,5 +72,7 @@ import CompactCheck.LM.Spec
 import CompactCheck.LM.IV
 import CompactCheck.LM.IVSound
 import CompactCheck.LM.Rel
+import CompactCheck.LM.ExpP
 import CompactCheck.LM.Check
+import CompactCheck.LM.Packed
 import CompactCheck.LM.File

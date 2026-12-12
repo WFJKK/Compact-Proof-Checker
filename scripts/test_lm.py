@@ -5,7 +5,9 @@
 Needs `lake build lmcheck`. Trains a tiny model for a few hundred steps on the CPU, exports it, and
 checks that lmcheck's bounds contain PyTorch's float64 loss, in total and sequence by sequence,
 that they are tight, that a changed weight moves them with the model, and that a file with the
-wrong shapes gets no bound. Where `transformers` is installed, also that `scripts/lm_gpt2.py`
+wrong shapes gets no bound; that the packed and the list evaluations, the binary and the JSON
+formats, and parallel rows give the same bounds; and that a deeper model needs and gets more
+precision. Where `transformers` is installed, also that `scripts/lm_gpt2.py`
 computes what `GPT2LMHeadModel` computes, and that lmcheck's bounds contain the loss of a
 `GPT2LMHeadModel` with random weights.
 """
@@ -38,8 +40,8 @@ def frac(s):
     return Fraction(int(n), int(d))
 
 
-def bounds(path):
-    p = run(path)
+def bounds(path, *opts):
+    p = run(*opts, path)
     out = json.loads(p.stdout.splitlines()[-1])
     assert out["status"] == "bounded", p.stdout + p.stderr
     return frac(out["lower"]), frac(out["upper"]), out
@@ -129,3 +131,37 @@ def test_matches_transformers(tmp_path):
     path.write_text(json.dumps(ex))
     lo, hi, _ = bounds(path)
     assert lo - TOL <= Fraction(total) <= hi + TOL
+
+
+def test_packed_list_binary_and_rows_agree(tiny, tmp_path):
+    model, cfg, data, path = tiny
+    lo, hi, _ = bounds(path)
+    assert bounds(path, "--list")[:2] == (lo, hi)
+    assert bounds(path, "--rows")[:2] == (lo, hi)
+    folder = tmp_path / "m"
+    folder.mkdir()
+    binpath = folder / "tiny.json"
+    export_lm.export_bin(model.state_dict(), cfg, data, "tiny", binpath)
+    assert json.loads(binpath.read_text())["format"] == "compactcheck-lm-bin-v1"
+    assert bounds(binpath)[:2] == (lo, hi)
+
+
+def test_depth_needs_precision(tmp_path):
+    cfg = {"vocab_size": 64, "n_positions": 8, "n_embd": 64, "n_layer": 4, "n_head": 4, "n_inner": 256,
+           "layer_norm_epsilon": 1e-5}
+    torch.manual_seed(0)
+    m = lm_gpt2.GPT2(cfg)
+    with torch.no_grad():
+        for name, p in m.named_parameters():
+            p.normal_(1.0, 0.3) if ("ln" in name and name.endswith("weight")) else p.normal_(0.0, 0.15)
+    m.eval()
+    data = torch.randint(0, 64, (1, 8), generator=torch.Generator().manual_seed(5)).tolist()
+    total, _ = lm_gpt2.total_loss(m.double(), data)
+    path = tmp_path / "deep.json"
+    path.write_text(json.dumps(export_lm.export(m.float().state_dict(), cfg, data, "deep")))
+    out = json.loads(run("--prec", 64, path).stdout.splitlines()[-1])
+    wide = out["status"] != "bounded" or frac(out["upper"]) - frac(out["lower"]) > Fraction(1, 1000)
+    assert wide
+    lo, hi, _ = bounds(path, "--prec", 192)
+    assert lo - TOL <= Fraction(total) <= hi + TOL
+    assert hi - lo < Fraction(1, 10 ** 8)
