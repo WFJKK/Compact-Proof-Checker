@@ -1938,7 +1938,8 @@ def identity() -> dict:
 def project_digest() -> str:
     """A digest of the Lean project's source: the trusted base of every receipt."""
     h = hashlib.sha256()
-    files = sorted(list(LEAN_PROJECT.glob("CompactCheck/*.lean")) + [LEAN_PROJECT / "AcceptMain.lean",
+    files = sorted(list(LEAN_PROJECT.glob("CompactCheck/*.lean")) + list(LEAN_PROJECT.glob("CompactCheck/LM/*.lean")) +
+                   [HERE / "accept_lm.py", HERE / "export_lm.py", LEAN_PROJECT / "LMMain.lean"] + [LEAN_PROJECT / "AcceptMain.lean",
                    LEAN_PROJECT / "lakefile.toml", LEAN_PROJECT / "lake-manifest.json", LEAN_PROJECT / "lean-toolchain",
                    HERE / "make_protected.py", HERE / "export_network.py", HERE / "accept.py", HERE / "_boxrun.py"])
     for f in files:

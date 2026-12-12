@@ -250,7 +250,10 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
                       A.COMPILE_TIMEOUT_S, read, job="lmsound")
     verdict = A.last_json(snd["stdout"]) or {}
     receipt = {"task": "lm", "protected": prot, "checker": checker, "sound": sound,
-               "model": {"file": model_path.name, "sha256": A.sha256_file(model_path)}}
+               "model": {"file": model_path.name, "sha256": A.sha256_file(model_path)},
+               # what the service is (accept.identity), as every receipt of the service carries it, and the modules
+               "digests": {**{k: v for k, v in A.identity().items() if k != "dirty"},
+                           "modules": {m: A.sha256_file(src / (m.replace(".", "/") + ".lean")) for m in order}}}
     if "bin" in model:
         binp = model_path.parent / model["bin"]
         receipt["model"]["bin"] = {"file": binp.name, "sha256": A.sha256_file(binp)}
