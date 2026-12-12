@@ -119,16 +119,30 @@ bound is wide, raise `--prec` (512, 1024).
 
 ## The open lane
 
-`CompactCheck/LM/Claim.lean` states what a proof about a language model proves, in the open
-lane's form for compiled runs (policy v15), so that the weights never have to be a Lean module:
+A proof about a language model is a checker `D : PParams → Option ℚ` and a theorem
+`LMSound D cfg data` (`CompactCheck/LM/Claim.lean`): for every weights, a bound the checker returns
+bounds the total loss. The weights never become a Lean module.
 
-- `LMTarget cfg data b P`: the claim about weights `P`;
-- `LMSound D cfg data`: a checker `D : PParams → Option ℚ` is sound if every bound it returns, on
-  any weights, is a claim about them; this is what the kernel would check;
-- `lmTarget_of_run`: a sound checker's run on the actual weights proves the claim;
-- `bruteLM` with `bruteLM_sound`: brute force as such a checker; `bruteLength`, its length.
+    python3 scripts/accept_lm.py submit <candidate folder> <model.json> --repo <pipeline repo> --work <folder>
 
-Not yet wired into the service (`AcceptMain.lean`, `scripts/accept.py`): a protected module with
-`cfg` and `data`, the check that a candidate's soundness theorem has the type `LMSound D cfg data`,
-the compiled run of `D` on the weights read from the model file, and a receipt whose score is the
-bound (lower is better) and whose length is the checker's bill against `bruteLength`.
+The candidate's folder holds its modules and `manifest.json`
+(`{"task": "lm", "modules": [...], "checker": ..., "sound": ...}`). The service
+
+1. writes the protected module `Protected.LM_<name>` with the model file's settings (`cfg`) and token
+   sequences (`data`), and compiles it;
+2. compiles the candidate's modules in the box;
+3. `acceptcheck lmsound`: the kernel replays every constant of the candidate and accepts
+   `LMSound D cfg data`; only the standard axioms pass;
+4. `acceptcheck lmprobe`: the checker's run by compiled code on the weights from the model file, whose
+   settings and sequences must be the protected module's; a module that replaces compiled code
+   (`implemented_by`, `extern`, ...) is refused, as for networks;
+5. writes a receipt: the bound on the total loss and the mean per token, the model files' digests, the
+   axioms, `run: compiled`, and brute force's length.
+
+Brute force (`bruteLM` with `bruteLM_sound`) is accepted on the tiny model in 11 s with its bound
+88.993778 (mean 0.18540 per token). `scripts/test_accept_lm.py` checks that, and that a proof with
+`sorry`, a soundness theorem about another checker and a checker with replaced code are refused.
+
+Not yet: the checker's own bill. Networks count a checker's operations in a counted language; language
+models have none yet, so the receipt gives brute force's length and says the bill is not counted. Nor
+the last-bits test, the description-size budget and the native library of networks' scoring.
