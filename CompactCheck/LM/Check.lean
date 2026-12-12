@@ -22,7 +22,7 @@ namespace CompactCheck.LM
 /-- Intervals enclose: every operation carries `Encl`. -/
 theorem respects_encl : Respects (α := IV) (β := ℝ) Encl where
   zero := by
-    show Encl (IV.iv 0 0) 0
+    change Encl (IV.iv 0 0) 0
     rw [IV.encl_iv]
     simp
   add := fun h1 h2 => IV.encl_add h1 h2

@@ -32,3 +32,7 @@ root = "Main"
 name = "acceptcheck"
 root = "AcceptMain"
 supportInterpreter = true
+
+[[lean_exe]]
+name = "lmcheck"
+root = "LMMain"

@@ -50,7 +50,7 @@ theorem encl_add {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
   obtain ⟨_ | ⟨l₁, h₁⟩⟩ := a <;> obtain ⟨_ | ⟨l₂, h₂⟩⟩ := b <;> try exact trivial
   obtain ⟨ha1, ha2⟩ := ha
   obtain ⟨hb1, hb2⟩ := hb
-  show Encl (iv (l₁ + l₂) (h₁ + h₂)) (x + y)
+  change Encl (iv (l₁ + l₂) (h₁ + h₂)) (x + y)
   rw [encl_iv]
   push_cast
   constructor <;> nlinarith
@@ -59,7 +59,7 @@ theorem encl_neg {a : IV} {x : ℝ} (ha : Encl a x) : Encl (neg a) (-x) := by
   obtain ⟨_ | ⟨l, h⟩⟩ := a
   · exact trivial
   obtain ⟨h1, h2⟩ := ha
-  show Encl (iv (-h) (-l)) (-x)
+  change Encl (iv (-h) (-l)) (-x)
   rw [encl_iv]
   push_cast
   constructor <;> linarith
@@ -117,7 +117,7 @@ theorem encl_mul {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
   obtain ⟨_ | ⟨l₁, h₁⟩⟩ := a <;> obtain ⟨_ | ⟨l₂, h₂⟩⟩ := b <;> try exact trivial
   obtain ⟨ha1, ha2⟩ := ha
   obtain ⟨hb1, hb2⟩ := hb
-  show Encl (iv (fl (prodRange l₁ h₁ l₂ h₂).1) (cl (prodRange l₁ h₁ l₂ h₂).2)) (x * y)
+  change Encl (iv (fl (prodRange l₁ h₁ l₂ h₂).1) (cl (prodRange l₁ h₁ l₂ h₂).2)) (x * y)
   rw [encl_iv]
   have hP := prodRange_spec ha1 ha2 hb1 hb2
   have hU := U_pos
@@ -134,7 +134,7 @@ theorem encl_mul {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
       _ ≤ _ := le_cl _
 
 theorem encl_ofRat (q : ℚ) : Encl (ofRat q) (q : ℝ) := by
-  show Encl (iv (q.num * unit / q.den) (ceilDiv (q.num * unit) q.den)) (q : ℝ)
+  change Encl (iv (q.num * unit / q.den) (ceilDiv (q.num * unit) q.den)) (q : ℝ)
   rw [encl_iv]
   have hd : (0 : ℤ) < q.den := by exact_mod_cast q.den_pos
   have hq : (q : ℝ) * 2 ^ lmPrec = ((q.num * unit : ℤ) : ℝ) / ((q.den : ℤ) : ℝ) := by
@@ -182,7 +182,7 @@ theorem encl_dot {as bs : List IV} {xs ys : List ℝ} (ha : List.Forall₂ Encl 
   · exact trivial
   obtain ⟨h1, h2⟩ := dotAux_spec ha hb h
   simp only [Int.cast_zero, zero_add] at h1 h2
-  show Encl (iv (fl L) (cl H)) _
+  change Encl (iv (fl L) (cl H)) _
   rw [encl_iv]
   have hU := U_pos
   set S := (List.zipWith (· * ·) xs ys).sum
@@ -200,7 +200,7 @@ theorem encl_larger {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
   obtain ⟨_ | ⟨l₁, h₁⟩⟩ := a <;> obtain ⟨_ | ⟨l₂, h₂⟩⟩ := b <;> try exact trivial
   obtain ⟨ha1, ha2⟩ := ha
   obtain ⟨hb1, hb2⟩ := hb
-  show Encl (iv (max l₁ l₂) (max h₁ h₂)) (max x y)
+  change Encl (iv (max l₁ l₂) (max h₁ h₂)) (max x y)
   rw [encl_iv, max_mul_of_nonneg _ _ U_pos.le]
   push_cast
   exact ⟨max_le_max ha1 hb1, max_le_max ha2 hb2⟩
@@ -254,12 +254,12 @@ theorem encl_exp {a : IV} {x : ℝ} (ha : Encl a x) : Encl (exp a) (Real.exp x) 
   have hU := U_pos
   have hl : (l : ℝ) / 2 ^ lmPrec ≤ x := by rw [div_le_iff₀ hU]; exact hx1
   have hh : x ≤ (h : ℝ) / 2 ^ lmPrec := by rw [le_div_iff₀ hU]; exact hx2
-  show Encl (match expAt l, expAt h with
+  change Encl (match expAt l, expAt h with
     | some (L, _), some (_, H) => iv L H
     | _, _ => top) (Real.exp x)
   rcases el : expAt l with _ | ⟨L, H₁⟩ <;> rcases eh : expAt h with _ | ⟨L₂, H⟩ <;>
     try exact trivial
-  show Encl (iv L H) (Real.exp x)
+  change Encl (iv L H) (Real.exp x)
   rw [encl_iv]
   have s1 := (expAt_spec el).1
   have s2 := (expAt_spec eh).2
@@ -378,11 +378,13 @@ theorem encl_rsqrt {a : IV} {x : ℝ} (ha : Encl a x) : Encl (rsqrt a) (1 / Real
   have hUU : (((unit * unit : ℤ)) : ℝ) = 2 ^ lmPrec * 2 ^ lmPrec := by push_cast [unit_cast]; ring
   constructor
   · calc (((unit * unit) / ((rh + 1 : ℕ) : ℤ) : ℤ) : ℝ)
-        ≤ ((unit * unit : ℤ) : ℝ) / (((rh + 1 : ℕ) : ℤ) : ℝ) := ediv_le_div (by exact_mod_cast hrhpos)
+        ≤ ((unit * unit : ℤ) : ℝ) / (((rh + 1 : ℕ) : ℤ) : ℝ) :=
+          ediv_le_div (by exact_mod_cast hrhpos)
       _ ≤ _ := by
           rw [hUU]
           push_cast
-          exact div_le_div_of_nonneg_left (by positivity) (by positivity) (by push_cast at k2; exact k2.le)
+          push_cast at k2
+          exact div_le_div_of_nonneg_left (by positivity) (by positivity) k2.le
   · calc (2 ^ lmPrec * 2 ^ lmPrec) / (Real.sqrt x * 2 ^ lmPrec)
         ≤ ((unit * unit : ℤ) : ℝ) / (((rl : ℕ) : ℤ) : ℝ) := by
           rw [hUU]
@@ -430,7 +432,8 @@ theorem encl_div {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
   constructor
   · calc min (min ((l₁ * unit / h₂ : ℤ) : ℝ) ((l₁ * unit / l₂ : ℤ) : ℝ))
           (min ((h₁ * unit / h₂ : ℤ) : ℝ) ((h₁ * unit / l₂ : ℤ) : ℝ))
-        ≤ min (min ((l₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec) ((l₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec))
+        ≤ min (min ((l₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec)
+            ((l₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec))
             (min ((h₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec)
               ((h₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec)) :=
           min_le_min (min_le_min q1 q2) (min_le_min q3 q4)
@@ -443,7 +446,8 @@ theorem encl_div {a b : IV} {x y : ℝ} (ha : Encl a x) (hb : Encl b y) :
         ≤ max (max ((l₁ : ℝ) * (1 / (h₂ : ℝ))) ((l₁ : ℝ) * (1 / (l₂ : ℝ))))
             (max ((h₁ : ℝ) * (1 / (h₂ : ℝ))) ((h₁ : ℝ) * (1 / (l₂ : ℝ)))) * 2 ^ lmPrec :=
           mul_le_mul_of_nonneg_right hc.2 hU.le
-      _ = max (max ((l₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec) ((l₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec))
+      _ = max (max ((l₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec)
+            ((l₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec))
             (max ((h₁ : ℝ) * (1 / (h₂ : ℝ)) * 2 ^ lmPrec)
               ((h₁ : ℝ) * (1 / (l₂ : ℝ)) * 2 ^ lmPrec)) := by
           rw [max_mul_of_nonneg _ _ hU.le, max_mul_of_nonneg _ _ hU.le,
@@ -540,14 +544,14 @@ theorem encl_tanh {a : IV} {x : ℝ} (ha : Encl a x) : Encl (tanh a) (Real.tanh 
   have hU := U_pos
   have hl : (l : ℝ) / 2 ^ lmPrec ≤ x := by rw [div_le_iff₀ hU]; exact hx1
   have hh : x ≤ (h : ℝ) / 2 ^ lmPrec := by rw [le_div_iff₀ hU]; exact hx2
-  show Encl (iv (tanhLo l) (tanhHi h)) (Real.tanh x)
+  change Encl (iv (tanhLo l) (tanhHi h)) (Real.tanh x)
   rw [encl_iv]
   constructor
   · exact (tanhLo_le l).trans (mul_le_mul_of_nonneg_right (tanh_mono hl) hU.le)
   · exact (mul_le_mul_of_nonneg_right (tanh_mono hh) hU.le).trans (le_tanhHi h)
 
 theorem encl_geluC : Encl geluC (Real.sqrt (2 / Real.pi)) := by
-  show Encl (iv 14718372293494604904 14718372293494604905) _
+  change Encl (iv 14718372293494604904 14718372293494604905) _
   rw [encl_iv]
   have hπ1 := Real.pi_gt_d20
   have hπ2 := Real.pi_lt_d20

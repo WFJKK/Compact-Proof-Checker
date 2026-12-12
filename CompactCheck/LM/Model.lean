@@ -131,8 +131,8 @@ def gelu (x : α) : α :=
   mul (mul (ofRat (1 / 2)) x)
     (add (ofRat 1) (tanh (mul geluC (add x (mul (ofRat (44715 / 1000000)) (mul x (mul x x)))))))
 
-/-- Softmax: `exp (zᵢ - m) / Σⱼ exp (zⱼ - m)` with `m` the largest entry, which is `exp zᵢ / Σⱼ exp zⱼ`
-    over the reals. -/
+/-- Softmax: `exp (zᵢ - m) / Σⱼ exp (zⱼ - m)` with `m` the largest entry, which is
+    `exp zᵢ / Σⱼ exp zⱼ` over the reals. -/
 def softmax (z : List α) : List α :=
   let m := vmax z
   let e := z.map fun zi => exp (add zi (neg m))

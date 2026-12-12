@@ -209,7 +209,8 @@ theorem attention_rel (cfg : Config) {blk : Block α} {blk' : Block β} (hb : Bl
 theorem mlp_rel {blk : Block α} {blk' : Block β} (hb : BlockRel R blk blk') {x : List α}
     {x' : List β} (hx : Forall₂ R x x') : Forall₂ R (mlp blk x) (mlp blk' x') :=
   linear_rel hR hb.mprojW hb.mprojB
-    (forall₂_map_map (f := gelu) (g := gelu) (fun h => gelu_rel hR h) (linear_rel hR hb.fcW hb.fcB hx))
+    (forall₂_map_map (f := gelu) (g := gelu) (fun h => gelu_rel hR h)
+      (linear_rel hR hb.fcW hb.fcB hx))
 
 theorem block_rel (cfg : Config) {xs : List (List α)} {xs' : List (List β)}
     (hx : Forall₂ (Forall₂ R) xs xs') {blk : Block α} {blk' : Block β}

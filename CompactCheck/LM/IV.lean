@@ -121,7 +121,8 @@ def exp (a : IV) : IV :=
 
 /-- A guess at `log (a / 2^64)`, at `2^-40`, from a float. Not trusted: `log` checks it. -/
 def logGuess (a : Int) : Int :=
-  ((Float.log (Float.ofInt a) - Float.ofNat lmPrec * Float.log 2) * 1099511627776).floor.toInt64.toInt
+  let x := (Float.log (Float.ofInt a) - Float.ofNat lmPrec * Float.log 2) * 1099511627776
+  x.floor.toInt64.toInt
 
 /-- `log`, for positive arguments: float guesses moved outwards by `2^-36`, kept if `exp` confirms
     them. -/
