@@ -92,7 +92,8 @@ size.
 `lmcheck` prints the bounds on the total and the mean loss, the number of parameters and brute
 force's length (`bruteLengthC`: one unit per parameter read, and brute force's bill in the counted
 language). `lmcheck --counted model.json` runs brute force in the counted language instead: the
-same upper bound, with its bill, which must equal the bill the shapes alone give.
+same upper bound, with its bill, which must equal the bill the shapes alone give. `lmcheck --length model.json`
+prints brute force's length from the shapes alone, without running it (for a model whose brute force takes hours).
 
 ## Numbers
 
@@ -189,6 +190,9 @@ needs: the module and the workspace modules it imports, compiled against the cla
 Lean's messages; with `--checker`, a preview of the scoring (the description size against the budget, and one
 run on the model with its bound, bill and length against brute force's), without the kernel check and the
 last-bits runs, which `submit` does.
+
+The agent pipeline (Compact-Proof-Agent-wip, its branch `lm-task`) runs agents on this lane: its sessions call
+`compile` and `submit`, and its runs show `examples/open_lane/lm_brute` (brute force) as the worked example.
 
 The size budget and the last-bits test keep out a checker that holds a copy of the weights: such a checker
 could compute brute force on its copy for free and charge only a gate that checks the copy against the
