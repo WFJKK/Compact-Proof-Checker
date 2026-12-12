@@ -1,8 +1,10 @@
 # Language models: certified bounds on the next-token loss
 
 On the branch `lm-task`. The checker can bound the loss of a GPT-2 model on a dataset of token
-sequences, with a theorem behind the bound. It is brute force so far: one certified forward pass
-per sequence. Compact proofs for language models start from here (`CompactCheck/LM/Claim.lean`).
+sequences, with a theorem behind the bound. Brute force is one certified forward pass per sequence.
+A compact proof is a checker in the counted language for language models
+(`CompactCheck/LM/Counted.lean`), whose length is its own bill, accepted and scored by the open
+lane (below).
 
 ## The claim
 
@@ -88,8 +90,9 @@ size.
     python3 -m pytest scripts/test_lm.py
 
 `lmcheck` prints the bounds on the total and the mean loss, the number of parameters and brute
-force's length (`bruteLength`: one unit per parameter read, and a forward pass per sequence
-counted as cost-v4 counts operations).
+force's length (`bruteLengthC`: one unit per parameter read, and brute force's bill in the counted
+language). `lmcheck --counted model.json` runs brute force in the counted language instead: the
+same upper bound, with its bill, which must equal the bill the shapes alone give.
 
 ## Numbers
 
@@ -117,32 +120,76 @@ few minutes a token with `--rows` on 12 to 16 cores; 4 sequences of 32 tokens in
 hour to an hour. Untested here. The precision GPT-2's 12 layers need is not known yet: if the
 bound is wide, raise `--prec` (512, 1024).
 
-## The open lane
+## The counted language
 
-A proof about a language model is a checker `D : PParams → Option ℚ` and a theorem
-`LMSound D cfg data` (`CompactCheck/LM/Claim.lean`): for every weights, a bound the checker returns
-bounds the total loss. The weights never become a Lean module.
+A checker is a function of an interpreter (`CompactCheck/LM/Counted.lean`), as a network's is:
+
+    abbrev LMChecker := (I : LMInterp) → I.M I.N
+
+Numbers, matrices and the monad are abstract, so the checker's own code never looks inside a
+number. It computes on the weights only through the interpreter's operations, each charged, and
+nothing it learns about the weights decides what it does next. Lists, indices, the settings, the
+token sequences and the shapes are ordinary Lean and free.
+
+The service's interpreter (`countInterp F P`) computes over intervals at precision `F` on the
+packed weights and keeps the bill:
+
+| Operation | Charge |
+| --- | --- |
+| `ofRat` (a number of the proof), `add`, `mul`, `neg`, `larger`, `hull` | 1 |
+| `exp`, `log`, `rsqrt`, `div`, `tanh` | 3 |
+| `dot`, `vsum`, `vmax`, `vadd`, `vmul`, `vshift`, `vscale` on `n` entries | `n` |
+| `vexp` on `n` entries | `3n` |
+| `mulVec W x` | `rows × cols` |
+| the weights, rows of matrices, shapes, `zero`, `parMap` | free |
+
+Reading the weights costs one per parameter, once (E). A proof's length is its bill plus E.
+
+Brute force is `bruteC`: the forward pass written in this language, with its constants made once
+and its loops over long vectors as vector operations. `bruteC_val` proves it computes exactly the
+forward pass over intervals, so it is sound (`bruteC_sound`). Its length is measured the same way:
+a checker never branches on a number, so its bill depends on the shapes only, and `shapeInterp`
+computes it without the arithmetic (`bruteLengthC`). On the tiny model (32 sequences of 16 tokens)
+brute force's bill is 15,961,444 and its length 15,987,940; the formula used before (cost-v4's
+operation counts) gave 15,620,992.
+
+The claim is `LMSoundC D cfg data`: at every precision and on every weights of the settings'
+shapes, the upper end of the interval the checker computes is at least the real total loss.
+`lmTarget_of_runC` turns a run on the actual weights into the claim about them.
+
+## The open lane
 
     python3 scripts/accept_lm.py submit <candidate folder> <model.json> --repo <pipeline repo> --work <folder>
 
 The candidate's folder holds its modules and `manifest.json`
-(`{"task": "lm", "modules": [...], "checker": ..., "sound": ...}`). The service
+(`{"task": "lm", "modules": [...], "checker": ..., "sound": ..., "prec": 64}`; `prec` is the
+precision of the run, at most 4096, and `"rows": true` runs the rows of each product in parallel).
+The service
 
 1. writes the protected module `Protected.LM_<name>` with the model file's settings (`cfg`) and token
    sequences (`data`), and compiles it;
 2. compiles the candidate's modules in the box;
 3. `acceptcheck lmsound`: the kernel replays every constant of the candidate and accepts
-   `LMSound D cfg data`; only the standard axioms pass;
-4. `acceptcheck lmprobe`: the checker's run by compiled code on the weights from the model file, whose
-   settings and sequences must be the protected module's; a module that replaces compiled code
-   (`implemented_by`, `extern`, ...) is refused, as for networks;
-5. writes a receipt: the bound on the total loss and the mean per token, the model files' digests, the
-   axioms, `run: compiled`, and brute force's length.
+   `LMSoundC D cfg data`; only the standard axioms pass;
+4. `acceptcheck lmprobe`: the checker's run by compiled code over intervals on the weights from the model
+   file, whose settings and sequences must be the protected module's and whose shapes must be the
+   settings'; a module that replaces compiled code (`implemented_by`, `extern`, ...) is refused, as for
+   networks. The candidate's code runs as machine code where its library builds (networks' policy v18),
+   interpreted otherwise; the arithmetic on the weights is the runner's compiled code either way;
+5. scores the proof (policy `lm-v1`), as networks are scored: the checker's description size must be within
+   networks' budget (`acceptcheck size`; 24,576 units for any model of 4,097 parameters or more, far below
+   the 635,646 bits even the tiny model's weights hold), and on two copies of the weights with their last
+   bits changed (levels 20 and 16: every nonzero weight moved by about 2^-20 and 2^-16 of itself) the
+   checker must still give a bound, at most a tenth above its bound on the model;
+6. writes a receipt: the bound on the total loss and the mean per token, the model files' digests, the
+   axioms, `run: compiled`, the length (bill, E, length, brute force's, the ratio) and the scoring.
 
-Brute force (`bruteLM` with `bruteLM_sound`) is accepted on the tiny model in 11 s with its bound
-88.993778 (mean 0.18540 per token). `scripts/test_accept_lm.py` checks that, and that a proof with
-`sorry`, a soundness theorem about another checker and a checker with replaced code are refused.
+The size budget and the last-bits test keep out a checker that holds a copy of the weights: such a checker
+could compute brute force on its copy for free and charge only a gate that checks the copy against the
+weights. The copy does not fit in the budget, and the gate fails on the copies with changed last bits.
 
-Not yet: the checker's own bill. Networks count a checker's operations in a counted language; language
-models have none yet, so the receipt gives brute force's length and says the bill is not counted. Nor
-the last-bits test, the description-size budget and the native library of networks' scoring.
+Brute force (`bruteC` with `bruteC_sound`) is accepted and scored on the tiny model in 23 s with the last-bits
+runs (ratio 1; on the copies its bound moves by 3e-5 and 1.4e-4 out of 1,024.72). `scripts/test_accept_lm.py`
+checks that; that a checker gated on one exact weight is accepted (it is sound) but not scored, since it gives
+no bound on either copy; and that a proof with `sorry`, a soundness theorem about another checker and a
+checker with replaced code are refused.
