@@ -16,6 +16,7 @@ import CompactCheck.LM.Counted
         lo ≤ loss ≤ hi for the spec's loss over the reals. With `--counted`, brute force runs in
         the counted language instead (bruteC over countInterp, CompactCheck/LM/Counted.lean): the
         upper bound only, with its bill, which must equal brute force's bill from the shapes alone.
+        `--length` prints brute force's length from the shapes alone, without running it.
 
     lmcheck seq [--prec F] <model.json>
         The same for each sequence on its own, one JSON line per sequence.
@@ -77,6 +78,17 @@ def main (args : List String) : IO UInt32 := do
       IO.println (Json.mkObj [("mid", Json.arr mids.toArray),
         ("width", Json.arr widths.toArray)]).compress
     return 0
+  | ["--length", path] =>
+    let f ← readLM path
+    unless decide (PWellFormed f.cfg f.params f.data) do
+      IO.println (Json.mkObj [("status", Json.str "not well formed")]).compress
+      return 1
+    let bill := bruteBill f.cfg f.data f.params
+    IO.println (Json.mkObj [("status", Json.str "ok"), ("model", Json.str f.model),
+      ("params", Lean.toJson (paramCount f.params)), ("brute_bill", Lean.toJson bill),
+      ("brute_length", Lean.toJson (paramCount f.params + bill)),
+      ("tokens", Lean.toJson (predicted f.data))]).compress
+    return 0
   | ["--counted", path] | ["--counted", "--rows", path] | ["--rows", "--counted", path] =>
     let f ← readLM path
     let rows := args.contains "--rows"
@@ -128,6 +140,7 @@ def main (args : List String) : IO UInt32 := do
            ("ms", Lean.toJson ms)])).compress
         return 0
     | _ =>
-      IO.eprintln ("usage: lmcheck [--prec F] [--list] <model.json> | lmcheck seq [--prec F] " ++
-        "<model.json> | lmcheck logits [--prec F] <model.json> <i>")
+      IO.eprintln ("usage: lmcheck [--prec F] [--rows] [--list] [--counted] <model.json> | " ++
+        "lmcheck --length <model.json> | lmcheck seq [--prec F] <model.json> | " ++
+        "lmcheck logits [--prec F] <model.json> <i>")
       return 2
