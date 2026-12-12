@@ -165,3 +165,24 @@ def test_depth_needs_precision(tmp_path):
     lo, hi, _ = bounds(path, "--prec", 192)
     assert lo - TOL <= Fraction(total) <= hi + TOL
     assert hi - lo < Fraction(1, 10 ** 8)
+
+
+def test_export_of_a_saved_transformers_model(tmp_path):
+    transformers = pytest.importorskip("transformers")
+    hcfg = transformers.GPT2Config(vocab_size=512, n_positions=32, n_embd=128, n_layer=3, n_head=2,
+                                   n_inner=512, layer_norm_epsilon=1e-5, activation_function="gelu_new",
+                                   bos_token_id=0, eos_token_id=0)
+    torch.manual_seed(3)
+    m = transformers.GPT2LMHeadModel(hcfg)
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            p.normal_(1.0, 0.3) if ("ln" in n and n.endswith("weight")) else p.normal_(0.0, 0.1)
+    m.save_pretrained(tmp_path / "saved")
+    out = tmp_path / "x" / "m.json"
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "export_gpt2_hf.py"), str(tmp_path / "saved"), str(out),
+                    "--random-tokens", "--seqs", "2", "--len", "12"], check=True, capture_output=True, timeout=600)
+    total = json.loads(out.with_suffix(".float64.json").read_text())["total"]
+    lo, hi, o = bounds(out, "--prec", 192)
+    assert o["params"] == sum(p.numel() for n, p in m.named_parameters() if not n.startswith("lm_head"))
+    assert lo - TOL <= Fraction(total) <= hi + TOL
+    assert hi - lo < Fraction(1, 10 ** 8)

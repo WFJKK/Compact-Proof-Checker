@@ -83,6 +83,7 @@ def export(sd, cfg, data, model_name):
 def export_bin(sd, cfg, data, model_name, out):
     """`out` (a JSON header, `compactcheck-lm-bin-v1`) and `out` with `.bin` (float32 values)."""
     out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     binpath = out.with_suffix(".bin")
     weights, offset = [], 0
     with open(binpath, "wb") as fh:
