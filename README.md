@@ -80,10 +80,11 @@ A network can also read real numbers, each from the standard normal distribution
 counts cells, one bin per position of bins of equal probability, and a count $`n`$ of $`C`$ cells claims
 $`n / C \le P(\text{right})`$: [docs/REAL_INPUTS.md](docs/REAL_INPUTS.md).
 
-Language models have a first version of their own (branch `lm-task`): a spec of GPT-2's forward pass
-(GELU, LayerNorm, causal attention) and its next-token loss on a dataset, and `lmcheck`, which bounds that
-loss by fixed-point interval arithmetic with a theorem behind the bound. Brute force only, so far, and fast
-enough for small models: [docs/LANGUAGE_MODELS.md](docs/LANGUAGE_MODELS.md).
+Language models have a version of their own (branch `lm-task`): a spec of GPT-2's forward pass (GELU,
+LayerNorm, causal attention) and its next-token loss on a dataset, and `lmcheck`, which bounds that loss by
+fixed-point interval arithmetic at any precision, with a theorem behind the bound. Weights stay packed and
+can be read from a binary file; sequences or rows run in parallel. Brute force only, so far:
+[docs/LANGUAGE_MODELS.md](docs/LANGUAGE_MODELS.md).
 
 ## Verifiability
 
