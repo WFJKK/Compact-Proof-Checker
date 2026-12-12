@@ -53,6 +53,9 @@ import MechLib.SortedLaw
 import MechLib.RankIntervals
 import MechLib.StateSets
 import MechLib.WedgeMoments
+import MechLib.GeluTanh
+import MechLib.Rounding
+import MechLib.BoundedLogits
 
 /-!
 # MechLib

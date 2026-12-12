@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-617 declarations in 54 files.
+650 declarations in 57 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -49,6 +49,14 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `ge_of_abs_sub_le`: `{q A e : ℝ} (h : |q - A| ≤ e) : A - e ≤ q`
 - `abs_relu_sub_affine_le`: `{l x u : ℝ} (hl : l ≤ x) (hu : x ≤ u) (hl0 : l ≤ 0) (hu0 : 0 ≤ u) (hlu : l < u) : |relu x - (u / (u - l) * x + -(u * l) / (u - l) / 2)| ≤ -(u * l) / (u - l) / 2`
 - `abs_relu_sub_le_of_abs_sub_le`: `{q A e l u : ℝ} (h : |q - A| ≤ e) (hl : l ≤ q) (hu : q ≤ u) (hl0 : l ≤ 0) (hu0 : 0 ≤ u) (hlu : l < u) : |relu q - (u / (u - l) * A + -(u * l) / (u - l) / 2)| ≤ -(u * l) / (u - l) / 2 + u / (u - l) * e`
+
+## `MechLib/BoundedLogits.lean`: Bounded logits, bounded attention scores
+
+- `abs_sum_mul_affine_layerNorm_le`: `{ε : ℝ} (hε : 0 ≤ ε) (x w γ β : ι → ℝ) : |∑ i ∈ s, w i * (γ i * layerNorm s ε x i + β i)| ≤ ∑ i ∈ s, |w i| * (|γ i| * √((s.card : ℝ) - 1) + |β i|)`
+- `abs_sum_sum_mul_le`: `{κ : Type*} {t : Finset κ} {a A : ι → ℝ} {b B : κ → ℝ} (M : ι → κ → ℝ) (ha : ∀ i ∈ s, |a i| ≤ A i) (hb : ∀ j ∈ t, |b j| ≤ B j) : |∑ i ∈ s, ∑ j ∈ t, a i * M i j * b j| ≤ ∑ i ∈ s, ∑ j ∈ t, |M i j| * A i * B j`
+- `softmax_ge_of_abs_le`: `{z : ι → ℝ} {B : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z j| ≤ B) {i : ι} (hi : i ∈ s) : Real.exp (-(2 * B)) / s.card ≤ softmax s z i`
+- `softmax_le_of_abs_le`: `{z : ι → ℝ} {B : ℝ} (hs : s.Nonempty) (hz : ∀ j ∈ s, |z j| ≤ B) {i : ι} (hi : i ∈ s) : softmax s z i ≤ Real.exp (2 * B) / s.card`
+- `crossEntropy_le_of_abs_le`: `{z : ι → ℝ} {B : ℝ} (hz : ∀ j ∈ s, |z j| ≤ B) {y : ι} (hy : y ∈ s) : crossEntropy s z y ≤ 2 * B + Real.log s.card`
 
 ## `MechLib/Boxes.lean`: A linear function over a box
 
@@ -307,6 +315,28 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `stdGaussianPi_real_exists_close_le`: `(s : Finset (Fin n × Fin n)) (hs : ∀ p ∈ s, p.1 ≠ p.2) {t : ℝ} (ht : 0 ≤ t) : (Measure.pi fun _ : Fin n => gaussianReal 0 1).real {x | ∃ p ∈ s, |x p.1 - x p.2| ≤ t} ≤ s.card * (t / √π)`
 - `stdGaussianPi_real_abs_le_mul_norm_le`: `{w : ι → ℝ} (hw : w ≠ 0) {t s : ℝ} (ht : 0 ≤ t) (hs : 1 ≤ s) : (Measure.pi fun _ : ι => gaussianReal 0 1).real {x | |∑ i, w i * x i| ≤ t * √(∑ i, x i ^ 2)} ≤ 2 * (t * √((Fintype.card ι : ℝ) * s)) / (√(∑ i, w i ^ 2) * √(2 * π)) + (√(s * rexp (1 - s))) ^ Fintype.card ι`
 - `stdGaussianPi_real_exists_close_mul_norm_le`: `(S : Finset (Fin n × Fin n)) (hS : ∀ p ∈ S, p.1 ≠ p.2) {t s : ℝ} (ht : 0 ≤ t) (hs : 1 ≤ s) : (Measure.pi fun _ : Fin n => gaussianReal 0 1).real {x | ∃ p ∈ S, |x p.1 - x p.2| ≤ t * √(∑ i, x i ^ 2)} ≤ S.card * (t * √((n : ℝ) * s) / √π) + (√(s * rexp (1 - s))) ^ n`
+
+## `MechLib/GeluTanh.lean`: GPT-2's GELU
+
+- `geluTanh` (definition): `(x : ℝ) : ℝ`
+- `geluTanh_def`: `(x : ℝ) : geluTanh x = x / 2 * (1 + Real.tanh (√(2 / π) * (x + 0.044715 * x ^ 3)))`
+- `geluTanh_eq_mul_sigmoid`: `(x : ℝ) : geluTanh x = x * sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3))`
+- `two_mul_sqrt_two_div_pi_ge`: `: (1.595 : ℝ) ≤ 2 * √(2 / π)`
+- `mul_sigmoid_neg_le`: `(t : ℝ) (ht : 0 ≤ t) : t * sigmoid (-(2 * √(2 / π) * (t + 0.044715 * t ^ 3))) ≤ 0.175`
+- `geluTanh_le_relu`: `(x : ℝ) : geluTanh x ≤ relu x`
+- `relu_sub_geluTanh_le`: `(x : ℝ) : relu x - geluTanh x ≤ 0.175`
+- `abs_geluTanh_sub_relu_le`: `(x : ℝ) : |geluTanh x - relu x| ≤ 0.175`
+- `neg_le_geluTanh`: `(x : ℝ) : -0.175 ≤ geluTanh x`
+- `geluTanh_sub_geluTanh_neg`: `(x : ℝ) : geluTanh x - geluTanh (-x) = x`
+- `geluTanh_nonneg_of_nonneg`: `{x : ℝ} (hx : 0 ≤ x) : 0 ≤ geluTanh x`
+- `geluTanh_nonpos_of_nonpos`: `{x : ℝ} (hx : x ≤ 0) : geluTanh x ≤ 0`
+- `le_geluTanh_of_nonpos`: `{x : ℝ} (hx : x ≤ 0) : x ≤ geluTanh x`
+- `geluTanh_le_geluTanh_of_nonneg`: `{x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) : geluTanh x ≤ geluTanh y`
+- `geluTanh_mem_of_mem_Icc`: `{l u x : ℝ} (hl : l ≤ x) (hu : x ≤ u) : max (relu l - 0.175) (min l 0) ≤ geluTanh x ∧ geluTanh x ≤ relu u`
+- `hasDerivAt_sigmoid`: `(x : ℝ) : HasDerivAt sigmoid (sigmoid x * (1 - sigmoid x)) x`
+- `hasDerivAt_geluTanh`: `(x : ℝ) : HasDerivAt geluTanh (sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3)) + x * (sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3)) * (1 - sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3))) * (2 * √(2 / π) * (1 + 0.044715 * (3 * x ^ 2))))) x`
+- `abs_deriv_geluTanh_le`: `(x : ℝ) : |sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3)) + x * (sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3)) * (1 - sigmoid (2 * √(2 / π) * (x + 0.044715 * x ^ 3))) * (2 * √(2 / π) * (1 + 0.044715 * (3 * x ^ 2))))| ≤ 1.84`
+- `abs_geluTanh_sub_le`: `(x y : ℝ) : |geluTanh x - geluTanh y| ≤ 1.84 * |x - y|`
 
 ## `MechLib/Homogeneous.lean`: Positively homogeneous maps and cones
 
@@ -607,6 +637,18 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `pairDot_rope_add`: `(s : Finset ι) (θ : ι → ℝ) (m n c : ℝ) (q k : ι → ℝ × ℝ) : pairDot s (rope θ (m + c) q) (rope θ (n + c) k) = pairDot s (rope θ m q) (rope θ n k)`
 - `pairDot_rope_self`: `(s : Finset ι) (θ : ι → ℝ) (m : ℝ) (q : ι → ℝ × ℝ) : pairDot s (rope θ m q) (rope θ m q) = pairDot s q q`
 - `pairDot_rope_same`: `(s : Finset ι) (θ : ι → ℝ) (m : ℝ) (q k : ι → ℝ × ℝ) : pairDot s (rope θ m q) (rope θ m k) = pairDot s q k`
+
+## `MechLib/Rounding.lean`: Floating-point arithmetic: the standard error model
+
+- `IsRounding` (definition): `(u η : ℝ) (r : ℝ → ℝ) : Prop`
+- `flSumFrom` (definition): `(r : ℝ → ℝ) : ℝ → List ℝ → ℝ | a, [] => a | a, x :: xs => flSumFrom r (r (a + x)) xs`
+- `flSum` (definition): `(r : ℝ → ℝ) (xs : List ℝ) : ℝ`
+- `flSumFrom_nil`: `(r : ℝ → ℝ) (a : ℝ) : flSumFrom r a [] = a`
+- `flSumFrom_cons`: `(r : ℝ → ℝ) (a x : ℝ) (xs : List ℝ) : flSumFrom r a (x :: xs) = flSumFrom r (r (a + x)) xs`
+- `abs_flSumFrom_sub_le`: `{u η : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) {r : ℝ → ℝ} (hr : IsRounding u η r) (xs : List ℝ) : ∀ T S e A : ℝ, |T - S| ≤ e → |S| ≤ A → |flSumFrom r T xs - (S + xs.sum)| ≤ (1 + u) ^ xs.length * e + ((1 + u) ^ xs.length - 1) * (A + (xs.map abs).sum) + xs.length * (1 + u) ^ xs.length * η`
+- `abs_flSum_sub_le`: `{u η : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) {r : ℝ → ℝ} (hr : IsRounding u η r) (xs : List ℝ) : |flSum r xs - xs.sum| ≤ ((1 + u) ^ xs.length - 1) * (xs.map abs).sum + xs.length * (1 + u) ^ xs.length * η`
+- `abs_flSum_map_sub_le`: `{u η : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) {r : ℝ → ℝ} (hr : IsRounding u η r) (ps : List ℝ) : |flSum r (ps.map r) - ps.sum| ≤ ((1 + u) ^ (ps.length + 1) - 1) * (ps.map abs).sum + 2 * ps.length * (1 + u) ^ ps.length * η`
+- `one_add_pow_sub_one_le`: `{u : ℝ} (hu : 0 ≤ u) {n : ℕ} (hnu : n * u < 1) : (1 + u) ^ n - 1 ≤ n * u / (1 - n * u)`
 
 ## `MechLib/RowSpread.lean`: The spread of a row, through a product
 
