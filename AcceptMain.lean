@@ -5,7 +5,7 @@ import CompactCheck.CountedOps
 import CompactCheck.QuantileTest
 import CompactCheck.RangeOps
 import CompactCheck.LM.File
-import CompactCheck.LM.Claim
+import CompactCheck.LM.Counted
 
 set_option linter.style.longLine false
 
@@ -1045,23 +1045,25 @@ def runProbe (prot D : Name) (planned : Bool) (nets : List String) (modules : Li
 
 /-! ## Language models (branch `lm-task`)
 
-A proof about a language model's loss (`CompactCheck/LM/Claim.lean`) is a checker
-`D : PParams → Option ℚ` and a theorem `LMSound D cfg data`, where `cfg` and `data` are the protected
-module's: the claim's settings and token sequences. The weights are never a Lean module: the kernel checks
-soundness for all weights (`lmsound`), and the service runs the checker by compiled code on the weights read
-from the model file (`lmprobe`), as it does for networks under policy v15. -/
+A proof about a language model's loss is a counted checker `D : LMChecker` and a theorem
+`LMSoundC D cfg data` (`CompactCheck/LM/Counted.lean`), where `cfg` and `data` are the protected module's:
+the claim's settings and token sequences. The checker is a function of an interpreter, as a network's is, so
+it computes on the weights only through charged operations, and its bill is its length (plus one per
+parameter read). The weights are never a Lean module: the kernel checks soundness for all weights and
+precisions (`lmsound`), and the service runs the checker by compiled code over intervals at the claim's
+precision on the weights read from the model file (`lmprobe`), as it does for networks under policy v15. -/
 
-/-- `LMSound D <prot>.cfg <prot>.data`. -/
+/-- `LMSoundC D <prot>.cfg <prot>.data`. -/
 def lmSoundType (prot D : Name) : Expr :=
-  mkApp3 (mkConst ``CompactCheck.LM.LMSound) (mkConst D) (mkConst (prot ++ `cfg)) (mkConst (prot ++ `data))
+  mkApp3 (mkConst ``CompactCheck.LM.LMSoundC) (mkConst D) (mkConst (prot ++ `cfg)) (mkConst (prot ++ `data))
 
-/-- Replay the candidate and ask the kernel for `Challenge.sound : LMSound D cfg data := sound`. The
+/-- Replay the candidate and ask the kernel for `Challenge.sound : LMSoundC D cfg data := sound`. The
     checker and its proof may use, of the protected constants, only `cfg` and `data`. -/
 def runLMSound (prot D sound : Name) (trusted : List Name) (oleans : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules (trusted.toArray.map fun m => { module := m : Import }) {} (trustLevel := 0)
   let kenv := env.toKernelEnv
-  for c in [prot ++ `cfg, prot ++ `data, ``CompactCheck.LM.LMSound] do
+  for c in [prot ++ `cfg, prot ++ `data, ``CompactCheck.LM.LMSoundC] do
     if (kenv.find? c).isNone then
       return ← rejected s!"the trusted modules have no constant {c}"
   let cs ← match ← candidateConstants kenv oleans with
@@ -1087,26 +1089,27 @@ def runLMSound (prot D sound : Name) (trusted : List Name) (oleans : List String
     ("general_constants", Lean.toJson general.size), ("kernel_ms", Lean.toJson kernelMs)]
   return 0
 
+/-- A checker's run, as a function of the precision and the weights (`runC D`). -/
+abbrev LMRun := (F : Nat) → CompactCheck.LM.PParams → CompactCheck.LM.Billed (CompactCheck.LM.IV F)
+
 /-- The compiled checker of a language model, with the protected settings and data. As for networks: the
     checker's type is checked by the kernel first, `{"status":"loaded"}` is written before its code is first
     touched, and an error says whose it is (the candidate's: true). -/
 unsafe def evalLMCheckerImpl (prot D module : Name) (native : Option String) :
-    IO (Except (Bool × String)
-      ((CompactCheck.LM.PParams → Option Rat) × CompactCheck.LM.Config × List (List Nat))) := do
+    IO (Except (Bool × String) (LMRun × CompactCheck.LM.Config × List (List Nat))) := do
   enableInitializersExecution
   if let some lib := native then
     try Lean.loadDynlib lib
     catch e => return .error (false, s!"native: the library cannot be loaded: {e}")
   let env ← importModules #[{ module := prot }, { module := module }] {} (trustLevel := 0) (loadExts := true)
-  let expected := mkForall `P .default (mkConst ``CompactCheck.LM.PParams)
-    (mkApp (mkConst ``Option [Level.zero]) (mkConst ``Rat))
+  let expected := mkConst ``CompactCheck.LM.LMChecker
   let typed := match env.find? D with
     | some ci => ci.levelParams.isEmpty && (match Kernel.isDefEq env {} ci.type expected with
       | .ok same => same
       | .error _ => false)
     | none => false
   unless typed do
-    return .error (true, s!"not a checker: the type of {D} is not PParams → Option ℚ")
+    return .error (true, s!"not a checker: the type of {D} is not LMChecker")
   let cfg ← match env.evalConst CompactCheck.LM.Config {} (prot ++ `cfg) with
     | .ok c => pure c
     | .error e => return .error (false, s!"the protected settings cannot be read: {e}")
@@ -1118,22 +1121,25 @@ unsafe def evalLMCheckerImpl (prot D module : Name) (native : Option String) :
   match env.evalConst NonScalar opts D with
   | .error e => return .error (true, e)
   | .ok obj =>
-    let d : CompactCheck.LM.PParams → Option Rat := unsafeCast obj
-    return .ok (d, cfg, data)
+    let d : CompactCheck.LM.LMChecker := unsafeCast obj
+    return .ok (fun F P => CompactCheck.LM.runC d F P, cfg, data)
 
 @[implemented_by evalLMCheckerImpl]
 opaque evalLMChecker (prot D module : Name) (native : Option String) :
-    IO (Except (Bool × String)
-      ((CompactCheck.LM.PParams → Option Rat) × CompactCheck.LM.Config × List (List Nat)))
+    IO (Except (Bool × String) (LMRun × CompactCheck.LM.Config × List (List Nat)))
 
 def sameLMConfig (a b : CompactCheck.LM.Config) : Bool :=
   a.heads == b.heads && a.dModel == b.dModel && a.eps == b.eps && a.attnDiv == b.attnDiv &&
     a.geluC == b.geluC && a.geluA == b.geluA
 
-/-- Run a language model's checker on the weights of each model file. A file whose settings or token
-    sequences are not the protected module's is refused: the claim is about the protected ones. -/
+/-- Run a language model's checker over intervals at precision `prec` on the weights of each model file, with
+    its bill. A file whose settings or token sequences are not the protected module's is refused (the claim is
+    about the protected ones), and so are weights whose shapes are not the settings' (`PWellFormed`), on which
+    a sound checker's bound would claim nothing. With `rows`, every matrix product computes its rows in
+    parallel. -/
 def runLMProbe (prot D : Name) (models : List String) (modules : List (String × String))
-    (native : Option String := none) : IO UInt32 := do
+    (native : Option String := none) (prec : Nat := CompactCheck.LM.lmPrec) (rows : Bool := false) :
+    IO UInt32 := do
   initSearchPath (← findSysroot)
   let mut home : Option Name := none
   for (m, olean) in modules do
@@ -1164,19 +1170,29 @@ def runLMProbe (prot D : Name) (models : List String) (modules : List (String ×
       jsonOut [("status", "error"),
         ("reason", s!"the model file's settings or token sequences are not {prot}'s")]
       return 0
+    unless decide (CompactCheck.LM.PWellFormed cfg f.params data) do
+      jsonOut [("status", "error"),
+        ("reason", "the model file's weights do not have the shapes of the settings and the data")]
+      return 0
   let mut runs : Array Json := #[]
   for f in files do
+    let P := if rows then f.params.map id fun W => { W with par := true } else f.params
     let t0 ← IO.monoMsNow
-    let b := run f.params
+    let r := run prec P
+    let bill := r.bill
     let ms := (← IO.monoMsNow) - t0
-    let bound := match b with
+    let bound := match r.val.upper with
       | some q => Json.str s!"{q.num}/{q.den}"
       | none => Json.null
-    runs := runs.push (Json.mkObj [("bound", bound), ("ms", Lean.toJson ms)])
-    jsonOutNow [("status", "run"), ("done", Lean.toJson runs.size), ("bound", bound),
-      ("tokens", Lean.toJson (CompactCheck.LM.predicted data)),
-      ("params", Lean.toJson (CompactCheck.LM.paramCount f.params)),
-      ("brute_length", Lean.toJson (CompactCheck.LM.bruteLength cfg f.params data)), ("ms", Lean.toJson ms)]
+    let params := CompactCheck.LM.paramCount P
+    let bruteBill := CompactCheck.LM.bruteBill cfg data P
+    let row := Json.mkObj [("bound", bound), ("bill", Lean.toJson bill), ("ms", Lean.toJson ms)]
+    runs := runs.push row
+    jsonOutNow [("status", "run"), ("done", Lean.toJson runs.size), ("bound", bound), ("prec", Lean.toJson prec),
+      ("tokens", Lean.toJson (CompactCheck.LM.predicted data)), ("params", Lean.toJson params),
+      ("bill", Lean.toJson bill), ("length", Lean.toJson (params + bill)),
+      ("brute_bill", Lean.toJson bruteBill), ("brute_length", Lean.toJson (params + bruteBill)),
+      ("ms", Lean.toJson ms)]
   jsonOut [("status", "ok"), ("runs", Json.arr runs)]
   return 0
 
@@ -1196,7 +1212,7 @@ def usage : String :=
   "       acceptcheck closure <checker const> <allowlist> <protected module> <trusted modules...> -- <candidate oleans...>\n" ++
   "       acceptcheck protected <network.json> <protected module> <protected olean>\n" ++
   "       acceptcheck lmsound <protected module> <checker> <sound> <trusted modules...> -- <candidate oleans...>\n" ++
-  "       acceptcheck lmprobe <protected module> <checker> [--native=<library>] <model.json>... -- <module>=<olean>..."
+  "       acceptcheck lmprobe <protected module> <checker> [--native=<library>] [--prec=<F>] [--rows] <model.json>... -- <module>=<olean>..."
 
 def checkScore (target cand prot D sound inst n bill : String) (rest : List String) (planned : Bool) : IO UInt32 := do
   let (trusted, oleans) := rest.span (· != "--")
@@ -1301,14 +1317,18 @@ def main (args : List String) : IO UInt32 := do
   | "lmprobe" :: prot :: d :: rest =>
     let (files, pairs) := rest.span (· != "--")
     let native := (files.find? (·.startsWith "--native=")).map fun (s : String) => "=".intercalate ((s.splitOn "=").drop 1)
-    let models := files.filter (!·.startsWith "--native=")
+    let prec := match files.find? (·.startsWith "--prec=") with
+      | some (s : String) => (s.drop 7).toNat!
+      | none => CompactCheck.LM.lmPrec
+    let rows := files.contains "--rows"
+    let models := files.filter fun (s : String) => !s.startsWith "--"
     let modules := (pairs.drop 1).filterMap fun (s : String) => match s.splitOn "=" with
       | m :: f :: more => some (m, "=".intercalate (f :: more))
       | _ => none
     if models.isEmpty || modules.isEmpty then
       IO.eprintln usage
       return 2
-    Accept.runLMProbe prot.toName d.toName models modules native
+    Accept.runLMProbe prot.toName d.toName models modules native prec rows
   | cmd@"probe" :: prot :: d :: rest | cmd@"probe-planned" :: prot :: d :: rest =>
     let (files, pairs) := rest.span (· != "--")
     -- `--native=<library>` among the network files: the candidate's compiled code as machine code

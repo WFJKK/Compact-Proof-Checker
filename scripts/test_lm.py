@@ -7,7 +7,8 @@ checks that lmcheck's bounds contain PyTorch's float64 loss, in total and sequen
 that they are tight, that a changed weight moves them with the model, and that a file with the
 wrong shapes gets no bound; that the packed and the list evaluations, the binary and the JSON
 formats, and parallel rows give the same bounds; and that a deeper model needs and gets more
-precision. Where `transformers` is installed, also that `scripts/lm_gpt2.py`
+precision; that brute force in the counted language (`--counted`) gives the same upper bound,
+with a bill equal to the one the shapes alone give. Where `transformers` is installed, also that `scripts/lm_gpt2.py`
 computes what `GPT2LMHeadModel` computes, and that lmcheck's bounds contain the loss of a
 `GPT2LMHeadModel` with random weights.
 """
@@ -186,3 +187,15 @@ def test_export_of_a_saved_transformers_model(tmp_path):
     assert o["params"] == sum(p.numel() for n, p in m.named_parameters() if not n.startswith("lm_head"))
     assert lo - TOL <= Fraction(total) <= hi + TOL
     assert hi - lo < Fraction(1, 10 ** 8)
+
+
+def test_counted_brute_force_gives_the_same_bound_and_the_shapes_bill(tiny):
+    _, _, _, path = tiny
+    _, hi, out = bounds(path)
+    for opts in ([], ["--rows"]):
+        p = run("--counted", *opts, path)
+        assert p.returncode == 0, p.stdout + p.stderr  # nonzero if the bill is not the shapes' bill
+        c = json.loads(p.stdout.splitlines()[-1])
+        assert c["status"] == "bounded" and frac(c["upper"]) == hi
+        assert c["bill"] == c["shape_bill"] > 0
+        assert c["brute_length"] == c["params"] + c["bill"] == out["brute_length"]

@@ -76,4 +76,5 @@ import CompactCheck.LM.ExpP
 import CompactCheck.LM.Check
 import CompactCheck.LM.Packed
 import CompactCheck.LM.Claim
+import CompactCheck.LM.Counted
 import CompactCheck.LM.File

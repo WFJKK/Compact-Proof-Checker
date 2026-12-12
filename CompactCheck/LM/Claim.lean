@@ -16,17 +16,14 @@ the weights never have to be a Lean module:
 
 `bruteLM` is brute force, `lossBoundsPacked`, with its soundness (`bruteLM_sound`). A compact
 proof is another checker with its own soundness theorem, scored by its bound (lower is better)
-and its length against brute force's (`bruteLength`).
+and its length against brute force's. The open lane uses the counted form of this
+(`LMSoundC`, `LM/Counted.lean`), where a proof's length is its own bill; `LMSound` is what a run
+of brute force outside the counted language (`lmcheck`) proves.
 
 ## Length
 
-As for networks (cost-v4): reading the weights costs one per parameter (`paramCount`), and
-computing with them one per multiply-add, comparison or other arithmetic operation, 3 per `exp`.
-`bruteLength` counts a forward pass per sequence that way: per token and layer, the two
-LayerNorms (`8d` each), the joint map to queries, keys and values (`3d² + 3d`), each head's
-scores, softmax and values on the positions so far (`t (2 d_h + 5)` at position `t`), the output
-map (`d² + d`), the MLP (`2 d m + m + d`, and `8m` for GELU), and the two residual sums (`2d`); then
-the final LayerNorm (`8d`), the logits (`V d`) and the loss (`5V`).
+Reading the weights costs one per parameter (`paramCount`), as for networks. The rest of a proof's
+length is its bill in the counted language (`LM/Counted.lean`), where brute force's is measured too.
 -/
 
 namespace CompactCheck.LM
@@ -65,20 +62,5 @@ def paramCount (P : PParams) : ℕ :=
     (P.blocks.map fun b => b.ln1g.length + b.ln1b.length + m b.attnW + b.attnB.length +
       m b.projW + b.projB.length + b.ln2g.length + b.ln2b.length + m b.fcW + b.fcB.length +
       m b.mprojW + b.mprojB.length).sum
-
-/-- The operations of one forward pass over a sequence of `T` tokens, with the loss. -/
-def forwardOps (cfg : Config) (P : PParams) (T : ℕ) : ℕ :=
-  let d := cfg.dModel
-  let dh := d / cfg.heads
-  let V := P.wte.rows
-  let attn := cfg.heads * (2 * dh + 5) * (T * (T + 1) / 2)
-  let perLayer (b : Block ℚ PMat) :=
-    let m := b.fcB.length
-    T * (8 * d + 3 * d * d + 3 * d + d * d + d + 8 * d + 2 * d * m + m + d + 8 * m + 2 * d) + attn
-  (P.blocks.map perLayer).sum + T * (8 * d + V * d + 5 * V)
-
-/-- Brute force's length: reading the weights, and a forward pass per sequence. -/
-def bruteLength (cfg : Config) (P : PParams) (data : List (List ℕ)) : ℕ :=
-  paramCount P + (data.map fun s => forwardOps cfg P s.length).sum
 
 end CompactCheck.LM

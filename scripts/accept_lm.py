@@ -1,16 +1,20 @@
 """The open lane for language models (branch lm-task): accept a proof about a model's next-token loss.
 
     python3 scripts/accept_lm.py submit <candidate folder> <model.json> --repo <pipeline repo>
-        --work <folder> [--mode landlock|process|...] [--name <protected name>]
+        --work <folder> [--mode landlock|process|...] [--name <protected name>] [--timeout <seconds>]
+        [--no-last-bits]
 
 The candidate's folder holds the sources of its modules and `manifest.json`:
 
     {"task": "lm", "modules": ["Candidate/Brute.lean"], "checker": "Candidate.Brute.D",
-     "sound": "Candidate.Brute.D_sound"}
+     "sound": "Candidate.Brute.D_sound", "prec": 64}
 
-A proof is a checker `D : PParams → Option ℚ` and a theorem
-`LMSound D Protected.LM_<name>.cfg Protected.LM_<name>.data` (CompactCheck/LM/Claim.lean): for every
-weights, a bound the checker returns bounds the total next-token loss on the claim's token sequences.
+A proof is a counted checker `D : LMChecker` and a theorem
+`LMSoundC D Protected.LM_<name>.cfg Protected.LM_<name>.data` (CompactCheck/LM/Counted.lean): at every
+precision and on every weights of the settings' shapes, the upper end of the interval the checker computes
+bounds the total next-token loss on the claim's token sequences. `prec` (64 by default, at most 4096) is the
+precision of the run, in bits: deep models need more. `"rows": true` runs the rows of every matrix product in
+parallel (for a few long sequences) besides the sequences.
 
 What the service does:
 
@@ -20,18 +24,25 @@ What the service does:
    module and the candidate's own);
 3. `acceptcheck lmsound`: the kernel replays every constant of the candidate and accepts the soundness
    statement; only the standard axioms are allowed;
-4. `acceptcheck lmprobe`: the checker's run by compiled code on the weights read from the model file,
-   whose settings and sequences must be the protected module's (the weights are never a Lean module);
-5. a receipt: the claim (the bound on the total loss, the mean per token, the model files' digests), the
-   axioms, `run: compiled`, and brute force's length. The checker's own bill is not counted yet: there is no
-   counted language for language models.
+4. `acceptcheck lmprobe`: the checker's run by compiled code over intervals on the weights read from the model
+   file, whose settings and sequences must be the protected module's and whose shapes must be the settings'
+   (the weights are never a Lean module): its bound and its bill;
+5. scoring (policy lm-v1), as for networks: the checker's description size must be within the budget networks
+   get (`acceptcheck size`; accept.size_budget of the parameters and weight_bits), and on two copies of the
+   weights with their last bits changed (levels 20 and 16: every nonzero weight moved by about 2^-level of
+   itself) the checker must still bound the loss, at most a tenth above its bound on the model;
+6. a receipt: the claim (the bound on the total loss, the mean per token, the model files' digests), the
+   axioms, `run: compiled`, the length (the bill plus one per parameter) and brute force's, and the scoring.
 """
 
 import argparse
 import json
+import os
+import random
 import re
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,6 +51,14 @@ import accept as A  # noqa: E402
 
 ALLOWED = ("CompactCheck.", "MechLib", "Mathlib.")
 STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+POLICY = "lm-v1"
+MAX_PREC = 4096  # exp's enclosure works up to this precision (CompactCheck/LM/ExpP.lean)
+# The last-bits test: each copy moves every nonzero weight by about 2^-level of itself, up or down at random
+# (a float32 has 24 significant bits: levels 20 and 16 change the last 4 and 8). On every copy the checker must
+# return a bound, at most LAST_BITS_SLACK of its bound on the model above it. A checker that holds a copy of the
+# weights and gates its bound on them returns none; an honest one moves its bound by about what the loss moves.
+LAST_BITS_LEVELS = (20, 16)
+LAST_BITS_SLACK = Fraction(os.environ.get("ACCEPT_LM_LAST_BITS_SLACK", "1/10"))
 
 
 def lean_rat(pair) -> str:
@@ -50,7 +69,7 @@ def lean_rat(pair) -> str:
 def protected_source(model: dict, name: str, origin: str) -> str:
     c = model["config"]
     data = "[" + ",\n    ".join("[" + ", ".join(str(int(t)) for t in s) + "]" for s in model["data"]) + "]"
-    return f"""import CompactCheck.LM.Claim
+    return f"""import CompactCheck.LM.Counted
 
 /-! The protected module of a claim about a language model, written by scripts/accept_lm.py from
     {origin}: the settings and the token sequences. The weights stay in the model file. -/
@@ -70,11 +89,90 @@ end Protected.LM_{name}
 """
 
 
+def _bin_words(model: dict, model_path: Path):
+    """The float32 weights of a binary model file as 32-bit words (numpy), with the file they come from."""
+    import numpy as np
+    binp = model_path.parent / model["bin"]
+    return np.fromfile(binp, dtype="<u4"), binp
+
+
+def weight_bits_lm(model: dict, model_path: Path) -> int:
+    """accept.weight_bits for a language model: each weight's sign and significant bits (1 for a zero), the
+    least a copy of the weights holds however it is written."""
+    if "bin" not in model:
+        def bits(v: int) -> int:
+            v = abs(v)
+            return 1 + (v >> ((v & -v).bit_length() - 1)).bit_length() if v else 1
+        return sum(bits(int(v)) for w in model["weights"] for v in w["ints"])
+    import numpy as np
+    words, _ = _bin_words(model, model_path)
+    mag = words & np.uint32(0x7FFFFFFF)
+    expo = mag >> np.uint32(23)
+    m = (mag & np.uint32(0x7FFFFF)) | np.where(expo > 0, np.uint32(0x800000), np.uint32(0))
+    nz = m[mag != 0].astype(np.int64)
+    if nz.size == 0:
+        return int(words.size)
+    length = np.floor(np.log2(nz.astype(np.float64))).astype(np.int64) + 1
+    trailing = np.log2((nz & -nz).astype(np.float64)).astype(np.int64)
+    return int(words.size - nz.size) + int(nz.size + (length - trailing).sum())
+
+
+def last_bits_copy(model: dict, model_path: Path, level: int, out_dir: Path) -> Path:
+    """A copy of the model file with every nonzero weight moved by about 2^-level of itself, up or down at random
+    (away from zero where it is that small), in the same format."""
+    rng = random.Random(f"last-bits-{level}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"level{level}.json"
+    copy = dict(model)
+    if "bin" not in model:
+        ws = []
+        for w in model["weights"]:
+            ints = []
+            for v in w["ints"]:
+                v = int(v)
+                if v:
+                    d = max(1, abs(v) >> level)
+                    s = 1 if v > 0 else -1
+                    v = v + (s if abs(v) <= d or rng.random() < 0.5 else -s) * d
+                ints.append(v)
+            ws.append(dict(w, ints=ints))
+        copy["weights"] = ws
+        out.write_text(json.dumps(copy))
+        return out
+    import numpy as np
+    words, _ = _bin_words(model, model_path)
+    k = np.uint32(1 << (24 - level))  # float32 units in the last place
+    sign = words & np.uint32(0x80000000)
+    mag = words & np.uint32(0x7FFFFFFF)
+    gen = np.random.default_rng(rng.getrandbits(64))
+    up = (gen.random(words.size) < 0.5) | (mag <= k)
+    moved = np.where(up, mag + k, mag - k)
+    moved = np.where(mag == 0, mag, moved)
+    if np.any(moved >= np.uint32(0x7F800000)):
+        raise A.Infra("the last-bits copy would hold an infinite weight")
+    binp = out_dir / f"level{level}.bin"
+    (sign | moved).astype("<u4").tofile(binp)
+    copy["bin"] = binp.name
+    out.write_text(json.dumps(copy))
+    return out
+
+
+def probe_lines(res: dict) -> tuple[list[dict], dict]:
+    lines = [json.loads(l) for l in res["stdout"].splitlines() if l.startswith("{")]
+    return [l for l in lines if l.get("status") == "run"], (lines[-1] if lines else {})
+
+
+def frac(s: str) -> Fraction:
+    num, den = map(int, s.split("/"))
+    return Fraction(num, den)
+
+
 def imports_of(text: str) -> list[str]:
     return re.findall(r"^\s*import\s+(\S+)", text, re.M)
 
 
-def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name: str | None) -> dict:
+def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name: str | None,
+           timeout_s: int | None = None, last_bits: bool = True) -> dict:
     A._repo, A._work = repo.resolve(), work.resolve()
     t0 = time.time()
     model = json.loads(model_path.read_text())
@@ -84,6 +182,11 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     if manifest.get("task") != "lm":
         raise A.Reject('the manifest is not for a language model ("task": "lm")')
     checker, sound = manifest["checker"], manifest["sound"]
+    prec = int(manifest.get("prec", 64))
+    if not 1 <= prec <= MAX_PREC:
+        raise A.Reject(f"the precision must be between 1 and {MAX_PREC} bits, not {prec}")
+    rows = bool(manifest.get("rows", False))
+    timeout_s = timeout_s or A.COMPILE_TIMEOUT_S
     lean, lp = A.lean_binary(), A.lean_path()
     mode = A.box_mode(mode)
     ws = (work / "lm" / f"{name}-{int(t0)}").resolve()
@@ -138,29 +241,68 @@ def submit(cdir: Path, model_path: Path, repo: Path, work: Path, mode: str, name
     if not set(axioms) <= STANDARD_AXIOMS:
         receipt.update(status="rejected", reason=f"axioms beyond the standard three: {axioms}")
         return receipt
-    probe = A.run_boxed(ws, [ac, "lmprobe", prot, checker, str(model_path.resolve()), "--"] + pairs, env, mode,
-                        A.COMPILE_TIMEOUT_S, read + [str(model_path.resolve().parent)], job="lmprobe")
-    lines = [json.loads(l) for l in probe["stdout"].splitlines() if l.startswith("{")]
-    runs = [l for l in lines if l.get("status") == "run"]
-    last = lines[-1] if lines else {}
+    opts = [f"--prec={prec}"] + (["--rows"] if rows else [])
+    probe = A.run_boxed(ws, [ac, "lmprobe", prot, checker] + opts + [str(model_path.resolve()), "--"] + pairs, env,
+                        mode, timeout_s, read + [str(model_path.resolve().parent)], job="lmprobe")
+    runs, last = probe_lines(probe)
     if not runs or last.get("status") != "ok":
         receipt.update(status="rejected", reason=f"the checker's run: {last or A.excerpt(probe['stderr'])}")
         return receipt
     run = runs[0]
     receipt.update(status="accepted", axioms=axioms, run="compiled", execution_assurance="compiled_instance",
-                   kernel=verdict)
-    if run["bound"] is None:
+                   kernel=verdict, policy=POLICY, prec=prec)
+    bound = None if run["bound"] is None else frac(run["bound"])
+    if bound is None:
         receipt["claim"] = None
         receipt["note"] = "the checker returned no bound on these weights"
     else:
-        num, den = map(int, run["bound"].split("/"))
-        receipt["claim"] = {"total_loss_at_most": run["bound"], "total_loss_at_most_decimal": num / den,
-                            "tokens": run["tokens"], "mean_loss_at_most": num / den / run["tokens"],
+        receipt["claim"] = {"total_loss_at_most": run["bound"], "total_loss_at_most_decimal": float(bound),
+                            "tokens": run["tokens"], "mean_loss_at_most": float(bound) / run["tokens"],
                             "statement": f"WellFormed {prot}.cfg P.toQ {prot}.data ∧ "
                                          f"realTotalLoss {prot}.cfg P.toQ {prot}.data ≤ {run['bound']}"}
-    receipt.update(params=run["params"], brute_length=run["brute_length"], run_ms=run["ms"],
-                   bill="not counted: there is no counted language for language models yet",
-                   seconds=round(time.time() - t0, 1))
+    receipt["length"] = {"bill": run["bill"], "params": run["params"], "length": run["length"],
+                         "brute_bill": run["brute_bill"], "brute_length": run["brute_length"],
+                         "ratio": run["length"] / run["brute_length"]}
+    receipt["run_ms"] = run["ms"]
+    # scoring: the description-size budget and the last-bits test (policy lm-v1)
+    reasons = []
+    size_res = A.run_boxed(ws, [ac, "size", checker] + sorted(trusted) + ["--"] + oleans, env, mode,
+                           A.CHECK_TIMEOUT_S, read, job="size")
+    size = (A.last_json(size_res["stdout"]) or {}).get("size")
+    bits = weight_bits_lm(model, model_path)
+    budget = A.size_budget(run["params"], bits)
+    if size is None:
+        reasons.append("the description size could not be measured: " +
+                       A.excerpt(size_res["stdout"] + size_res["stderr"]))
+    elif size > budget:
+        reasons.append(f"the checker's description size {size} is above the budget {budget}")
+    scoring = {"description_size": size, "size_budget": budget, "weight_bits": bits}
+    if bound is not None and last_bits:
+        copies = [last_bits_copy(model, model_path, lv, ws / "last_bits") for lv in LAST_BITS_LEVELS]
+        lb = A.run_boxed(ws, [ac, "lmprobe", prot, checker] + opts + [str(c) for c in copies] + ["--"] + pairs,
+                         env, mode, timeout_s * len(copies), read + [str(ws / "last_bits")], job="lmprobe-last-bits")
+        lruns, llast = probe_lines(lb)
+        most = bound + LAST_BITS_SLACK * abs(bound)
+        rows_out = []
+        for lv, r in zip(LAST_BITS_LEVELS, lruns + [None] * len(LAST_BITS_LEVELS)):
+            b = None if r is None or r.get("bound") is None else frac(r["bound"])
+            ok = b is not None and b <= most
+            rows_out.append({"level": lv, "bound": None if b is None else f"{b.numerator}/{b.denominator}",
+                             "bound_decimal": None if b is None else float(b), "ok": ok})
+            if not ok:
+                reasons.append(f"last bits, level {lv}: " + ("no bound" if b is None else
+                               f"the bound {float(b):.6g} is above {float(most):.6g}"))
+        if llast.get("status") != "ok":
+            reasons.append(f"last bits: the run did not finish: {llast or A.excerpt(lb['stderr'])}")
+        scoring["last_bits"] = {"levels": list(LAST_BITS_LEVELS), "slack": str(LAST_BITS_SLACK),
+                                "at_most": float(most), "copies": rows_out}
+    elif bound is not None:
+        scoring["last_bits"] = "not run (--no-last-bits)"
+        reasons.append("the last-bits test was not run")
+    scoring["scored"] = bound is not None and not reasons
+    scoring["reasons"] = reasons
+    receipt["scoring"] = scoring
+    receipt["seconds"] = round(time.time() - t0, 1)
     out = work / "lm" / "receipts" / f"{name}-{int(t0)}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(receipt, indent=1))
@@ -177,9 +319,13 @@ def main(argv=None) -> int:
     s.add_argument("--work", type=Path, required=True)
     s.add_argument("--mode", default="landlock", choices=A.BOX_MODES)
     s.add_argument("--name", help="the protected module's name: Protected.LM_<name>")
+    s.add_argument("--timeout", type=int, help="the most the checker's run may take, in seconds")
+    s.add_argument("--no-last-bits", action="store_true",
+                   help="skip the last-bits test (two more runs); the proof is then not scored")
     args = ap.parse_args(argv)
     try:
-        receipt = submit(args.candidate, args.model, args.repo, args.work, args.mode, args.name)
+        receipt = submit(args.candidate, args.model, args.repo, args.work, args.mode, args.name, args.timeout,
+                         not args.no_last_bits)
     except A.Reject as e:
         receipt = {"task": "lm", "status": "rejected", "reason": str(e)}
     print(json.dumps(receipt))
