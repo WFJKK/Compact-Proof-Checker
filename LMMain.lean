@@ -1,4 +1,5 @@
 import CompactCheck.LM.File
+import CompactCheck.LM.Claim
 
 /-!
 # The `lmcheck` program
@@ -6,7 +7,8 @@ import CompactCheck.LM.File
     lmcheck [--prec F] [--rows] [--list] <model.json>
         Certified bounds on the total next-token loss of the model on its dataset: one JSON line
         with the bounds as exact fractions and as decimals, the number of predicted tokens and the
-        time taken. The intervals have precision 2^-F (64 by default; deep models need more).
+        time taken, and brute force's length (bruteLength, CompactCheck/LM/Claim.lean). The
+        intervals have precision 2^-F (64 by default; deep models need more).
         By default the matrices stay packed and the sequences run in parallel, one task each
         (lossBoundsPacked, CompactCheck/LM/Packed.lean); with `--rows` the rows of every matrix
         product run in parallel instead (for a few long sequences); `--list` uses lists of intervals
@@ -93,7 +95,8 @@ def main (args : List String) : IO UInt32 := do
       | some (lo, hi) =>
         IO.println (Json.mkObj ([("status", Json.str "bounded"), ("model", Json.str f.model),
           ("prec", Lean.toJson F), ("sequences", Lean.toJson f.data.length),
-          ("tokens", Lean.toJson n)] ++ boundsJson lo hi ++
+          ("tokens", Lean.toJson n), ("params", Lean.toJson (paramCount f.params)),
+          ("brute_length", Lean.toJson (bruteLength f.cfg f.params f.data))] ++ boundsJson lo hi ++
           [("mean_lower", floatJson (ratFloat lo / Float.ofNat n)),
            ("mean_upper", floatJson (ratFloat hi / Float.ofNat n)),
            ("ms", Lean.toJson ms)])).compress
