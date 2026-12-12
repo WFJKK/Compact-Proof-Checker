@@ -18,7 +18,7 @@ transform on `ZMod N`. For probabilities: the normal law (`ProbabilityTheory.gau
 coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib lacks.
 
 
-654 declarations in 58 files.
+666 declarations in 59 files.
 
 
 ## `MechLib/Activations.lean`: Other activation functions
@@ -656,6 +656,21 @@ coordinates (`integral_comp_polarCoord_symm`). This library adds what Mathlib la
 - `abs_flSum_sub_le`: `{u η : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) {r : ℝ → ℝ} (hr : IsRounding u η r) (xs : List ℝ) : |flSum r xs - xs.sum| ≤ ((1 + u) ^ xs.length - 1) * (xs.map abs).sum + xs.length * (1 + u) ^ xs.length * η`
 - `abs_flSum_map_sub_le`: `{u η : ℝ} (hu : 0 ≤ u) (hη : 0 ≤ η) {r : ℝ → ℝ} (hr : IsRounding u η r) (ps : List ℝ) : |flSum r (ps.map r) - ps.sum| ≤ ((1 + u) ^ (ps.length + 1) - 1) * (ps.map abs).sum + 2 * ps.length * (1 + u) ^ ps.length * η`
 - `one_add_pow_sub_one_le`: `{u : ℝ} (hu : 0 ≤ u) {n : ℕ} (hnu : n * u < 1) : (1 + u) ^ n - 1 ≤ n * u / (1 - n * u)`
+
+## `MechLib/RoundingOps.lean`: Floating-point errors of exp, tanh, square root, division, softmax and GELU
+
+- `IsApprox` (definition): `(u η : ℝ) (g f : ℝ → ℝ) : Prop`
+- `isApprox_comp`: `{u η : ℝ} {r : ℝ → ℝ} (hr : IsRounding u η r) (f : ℝ → ℝ) : IsApprox u η (r ∘ f) f`
+- `abs_exp_sub_one_le`: `(d : ℝ) : |exp d - 1| ≤ exp |d| - 1`
+- `abs_exp_sub_exp_le`: `(a a' : ℝ) : |exp a' - exp a| ≤ exp a * (exp |a' - a| - 1)`
+- `abs_approx_exp_sub_le`: `{uₑ ηₑ : ℝ} {E : ℝ → ℝ} (hE : IsApprox uₑ ηₑ E exp) (hu : 0 ≤ uₑ) (a a' : ℝ) : |E a' - exp a| ≤ exp a * ((1 + uₑ) * exp |a' - a| - 1) + ηₑ`
+- `abs_approx_exp_round_sub_le`: `{u η uₑ ηₑ : ℝ} {r E : ℝ → ℝ} (hr : IsRounding u η r) (hE : IsApprox uₑ ηₑ E exp) (hu : 0 ≤ uₑ) (a : ℝ) : |E (r a) - exp a| ≤ exp a * ((1 + uₑ) * exp (u * |a| + η) - 1) + ηₑ`
+- `abs_tanh_sub_tanh_le`: `(a b : ℝ) : |Real.tanh a - Real.tanh b| ≤ |a - b|`
+- `abs_approx_tanh_sub_le`: `{uₜ ηₜ : ℝ} {T : ℝ → ℝ} (hT : IsApprox uₜ ηₜ T Real.tanh) (hu : 0 ≤ uₜ) (a a' : ℝ) : |T a' - Real.tanh a| ≤ uₜ + ηₜ + |a' - a|`
+- `abs_div_sub_div_le`: `{x x' y y' : ℝ} (hy : 0 < y) (hy' : 0 < y') : |x' / y' - x / y| ≤ (|x' - x| + |x / y| * |y' - y|) / y'`
+- `abs_sqrt_sub_sqrt_le`: `{a a' : ℝ} (ha : 0 < a) (ha' : 0 ≤ a') : |√a' - √a| ≤ |a' - a| / √a`
+- `abs_round_div_sub_le`: `{u η : ℝ} {r : ℝ → ℝ} (hr : IsRounding u η r) (hu : 0 ≤ u) {e e' S S' ε εS : ℝ} (he0 : 0 ≤ e) (heS : e ≤ S) (hS : 1 ≤ S) (hεS : εS < 1) (he : |e' - e| ≤ ε) (hSS : |S' - S| ≤ εS) : |r (e' / S') - e / S| ≤ (1 + u) * ((ε + εS) / (1 - εS)) + u + η`
+- `abs_half_mul_one_add_sub_geluTanh_le`: `{x t' δ : ℝ} (ht : |t' - Real.tanh (√(2 / π) * (x + 0.044715 * x ^ 3))| ≤ δ) : |x / 2 * (1 + t') - geluTanh x| ≤ |x| * δ / 2`
 
 ## `MechLib/RowSpread.lean`: The spread of a row, through a product
 

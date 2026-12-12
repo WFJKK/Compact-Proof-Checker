@@ -57,6 +57,7 @@ import MechLib.GeluTanh
 import MechLib.Rounding
 import MechLib.BoundedLogits
 import MechLib.NormalizationFloor
+import MechLib.RoundingOps
 
 /-!
 # MechLib
